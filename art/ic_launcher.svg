@@ -1,0 +1,9 @@
+<!-- KN Mono Launcher app icon: a black cat (kuro neko) against a white moon.
+     108x108 adaptive-icon canvas; the art stays inside the 66px safe circle so every mask shape works. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
+  <rect width="108" height="108" fill="#000"/>
+  <circle cx="54" cy="54" r="28" fill="#fff"/>
+  <path fill="#000" d="M36.8,61.3 C36.8,55.28 37.66,50.98 39.38,48.4 L41.1,36.36 L50.56,44.53 C52.8,43.93 55.2,43.93 57.44,44.53 L66.9,36.36 L68.62,48.4 C70.34,50.98 71.2,55.28 71.2,61.3 C71.2,69.9 63.46,75.06 54.0,75.06 C44.54,75.06 36.8,69.9 36.8,61.3 Z"/>
+  <path fill="#fff" d="M41.96,58.72 Q46.26,53.13 50.56,58.72 Q46.26,64.31 41.96,58.72 Z M57.44,58.72 Q61.74,53.13 66.04,58.72 Q61.74,64.31 57.44,58.72 Z"/>
+  <path fill="#000" d="M46.26,55.62 Q47.55,58.72 46.26,61.82 Q44.97,58.72 46.26,55.62 Z M61.74,55.62 Q63.03,58.72 61.74,61.82 Q60.45,58.72 61.74,55.62 Z"/>
+</svg>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">KN Mono Launcher</string>
+    <string name="widget_description">Focus timer and to-do list</string>
+    <string name="widget_focus">FOCUS</string>
+    <string name="widget_todo">TO DO</string>
+    <string name="widget_no_todos">no tasks · open KN to add one</string>
+</resources>

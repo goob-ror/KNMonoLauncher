@@ -1,0 +1,6 @@
+<!-- Notification icon: cat head silhouette with see-through eyes. 24x24, single color. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+  <g transform="translate(-12.84,-13.53) scale(0.46)">
+    <path fill-rule="evenodd" fill="#000" d="M34,62 C34,55 35,50 37,47 L39,33 L50,42.5 C52.6,41.8 55.4,41.8 58,42.5 L69,33 L71,47 C73,50 74,55 74,62 C74,72 65,78 54,78 C43,78 34,72 34,62 Z M40,59 Q45,52.5 50,59 Q45,65.5 40,59 Z M58,59 Q63,52.5 68,59 Q63,65.5 58,59 Z"/>
+  </g>
+</svg>

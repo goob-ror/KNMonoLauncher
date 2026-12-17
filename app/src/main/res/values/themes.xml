@@ -1,0 +1,9 @@
+<resources>
+    <!-- The window always allows the phone wallpaper behind it (translucent from the start, so
+         switching the wallpaper setting never needs a new window). KN paints black over it unless
+         settings > wallpaper is "phone". -->
+    <style name="Theme.Mono" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+    </style>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: Kuro Neko cat head with see-through eyes. Source: art/ic_notification.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.46" android:scaleY="0.46"
+        android:translateX="-12.84" android:translateY="-13.53">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M34,62 C34,55 35,50 37,47 L39,33 L50,42.5 C52.6,41.8 55.4,41.8 58,42.5 L69,33 L71,47 C73,50 74,55 74,62 C74,72 65,78 54,78 C43,78 34,72 34,62 Z M40,59 Q45,52.5 50,59 Q45,65.5 40,59 Z M58,59 Q63,52.5 68,59 Q63,65.5 58,59 Z" />
+    </group>
+</vector>
