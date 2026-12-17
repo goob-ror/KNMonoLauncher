@@ -41,9 +41,10 @@ import com.kuroneko.monolauncher.ui.MonoTheme
 import com.kuroneko.monolauncher.ui.SettingsScreen
 import com.kuroneko.monolauncher.ui.SetupScreen
 import com.kuroneko.monolauncher.ui.WidgetsScreen
+import com.kuroneko.monolauncher.ui.UninstallScreen
 import com.kuroneko.monolauncher.ui.TasksScreen
 
-enum class Screen { Home, Drawer, Tasks, Settings, Setup, Widgets }
+enum class Screen { Home, Drawer, Tasks, Settings, Setup, Widgets, Uninstall }
 
 class MainActivity : ComponentActivity() {
     private val vm: MonoViewModel by viewModels()
@@ -131,7 +132,12 @@ class MainActivity : ComponentActivity() {
                                 ) { go(Screen.Home) }
                                 Screen.Setup -> SetupScreen(vm) { vm.finishSetup(); go(Screen.Home) }
                                 Screen.Widgets -> WidgetsScreen(vm) { go(Screen.Home) }
+                                Screen.Uninstall -> UninstallScreen(vm) { go(Screen.Settings) }
                             }
+                        }
+                        // Pages asked for by the view model (e.g. tapping KN in its own app list).
+                        LaunchedEffect(vm.openPage) {
+                            vm.openPage?.let { go(it); vm.openPage = null }
                         }
                         vm.blocked?.let { app ->
                             FocusBlockDialog(app, vm.timerEnd, onStay = { vm.stayFocused() }) {

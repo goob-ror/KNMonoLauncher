@@ -8,6 +8,9 @@
 - **Wallpaper** (settings › look): black / your phone's wallpaper / a picture you choose, with darken 0–90% (applies to either wallpaper), "hold to preview", and an optional black & white filter for the picture.
 - **Side swipes** on home: right-to-left opens the app list, left-to-right opens settings. Home follows your finger with an "apps ›" / "‹ settings" hint; let go early and it springs back, or flick it. A swipe that starts on a widget no longer taps that widget.
 - **Animated pages**: apps slide in from the right (or from below after a swipe up), settings from the left, other pages fade.
+- **App list by letter**: apps are grouped under A, B, C… headings. The letter bar on the right lights up the letter you're on, and a big letter shows in the middle while you drag along it.
+- **KN in its own app list**: tap it to open settings; hold it for pin, rename and "uninstall KN".
+- **Safe uninstall** (settings › setup › uninstall KN): optional backup, then Android's own "uninstall?" question. When you confirm, Android removes KN and switches the home screen back to your phone's launcher by itself; cancel changes nothing. There's also a "keep KN, just switch home screens" option.
 - Fixed: swipe up on home didn't open the app list. It now opens it once the home page is scrolled to the bottom (swipe down at the top still opens notifications).
 - Fixed: "darken" only worked on the home page; it now darkens the wallpaper on every page.
 ### Google Play

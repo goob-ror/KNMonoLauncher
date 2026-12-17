@@ -273,4 +273,19 @@ class LogicTest {
         assertNull(sideSwipe(-60f, -500f, 200f, 1500f))                      // short and slow
         assertNull(sideSwipe(-60f, 3000f, 200f, 1500f))                      // flicked back
     }
+
+
+    @Test
+    fun letterSectionsAndHeadings() {
+        val labels = listOf("1Password", "Calendar", "Camera", "Chrome", "Maps")
+        val sections = letterSections(labels) { it }
+        assertEquals(listOf('#', 'C', 'M'), sections.map { it.first })
+        val headings = headingPositions(sections)
+        // rows: #, 1Password, C, Calendar, Camera, Chrome, M, Maps
+        assertEquals(mapOf('#' to 0, 'C' to 2, 'M' to 6), headings)
+        assertEquals('#', letterAtRow(1, headings))
+        assertEquals('C', letterAtRow(5, headings))
+        assertEquals('M', letterAtRow(7, headings))
+        assertNull(letterAtRow(0, emptyMap()))
+    }
 }

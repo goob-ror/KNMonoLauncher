@@ -134,7 +134,15 @@ class MonoViewModel(app: Application) : AndroidViewModel(app) {
     // --- opening apps (focus mode) ---
 
     /** Opens [app], unless it's on the distracting list during a focus session. Returns true if opened. */
+    /** A page the launcher should switch to (set from places that can't navigate themselves). */
+    var openPage by mutableStateOf<Screen?>(null)
+
     fun open(context: Context, app: AppEntry): Boolean {
+        // KN in its own list: opening it again would do nothing, so show its settings.
+        if (app.packageName == context.packageName) {
+            openPage = Screen.Settings
+            return false
+        }
         if (app.packageName in distracting && prefs.timerEnd > System.currentTimeMillis()) {
             blocked = app
             return false

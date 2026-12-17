@@ -8,6 +8,7 @@ import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.BatteryManager
@@ -338,7 +339,6 @@ object Apps {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != context.packageName }
             .map {
                 val original = it.loadLabel(pm).toString()
                 val pkg = it.activityInfo.packageName
@@ -361,6 +361,22 @@ object Apps {
 
     fun uninstall(context: Context, pkg: String) =
         start(context, Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+
+    /**
+     * The phone's own home app (One UI Home on Samsung), which Android switches back to when KN is
+     * uninstalled: a system app if there is one, otherwise any other home app. Null if KN is the only one.
+     */
+    fun systemHome(context: Context): Pair<String, String>? {
+        val pm = context.packageManager
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        val all = pm.queryIntentActivities(home, 0)
+            // FallbackHome (in the Settings app) only shows while the phone boots.
+            .filter { it.activityInfo.packageName != context.packageName && it.priority >= 0 }
+        val pick = all.firstOrNull { (it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
+            ?: all.firstOrNull() ?: return null
+        return pick.activityInfo.packageName to pick.loadLabel(pm).toString()
+    }
 
     /** Opens KN Task Manager if installed. Returns false when it isn't. */
     fun openTaskManager(context: Context): Boolean {

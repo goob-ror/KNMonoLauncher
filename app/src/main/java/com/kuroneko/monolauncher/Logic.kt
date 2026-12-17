@@ -55,6 +55,22 @@ fun indexLetter(label: String): Char {
     return if (c in 'A'..'Z') c else '#'
 }
 
+/** Groups an already-sorted list under its index letters (A–Z, '#' for the rest), in order of first use. */
+fun <T> letterSections(items: List<T>, label: (T) -> String): List<Pair<Char, List<T>>> =
+    items.groupBy { indexLetter(label(it)) }.toList()
+
+/** Position of each section's heading in a list that shows one heading row before each section. */
+fun headingPositions(sections: List<Pair<Char, List<*>>>): Map<Char, Int> {
+    val map = LinkedHashMap<Char, Int>()
+    var pos = 0
+    sections.forEach { (c, items) -> map[c] = pos; pos += 1 + items.size }
+    return map
+}
+
+/** The letter whose section contains list row [row] (the last heading at or above it). */
+fun letterAtRow(row: Int, headings: Map<Char, Int>): Char? =
+    headings.entries.lastOrNull { it.value <= row }?.key ?: headings.keys.firstOrNull()
+
 /** First position of each letter in an already-sorted list of labels. */
 fun letterIndex(labels: List<String>): Map<Char, Int> {
     val map = LinkedHashMap<Char, Int>()

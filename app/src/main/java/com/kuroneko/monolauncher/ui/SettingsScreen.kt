@@ -41,6 +41,7 @@ import com.kuroneko.monolauncher.BuildConfig
 import com.kuroneko.monolauncher.CrashLog
 import com.kuroneko.monolauncher.FONTS
 import com.kuroneko.monolauncher.MonoViewModel
+import com.kuroneko.monolauncher.Screen
 import com.kuroneko.monolauncher.TASK_MANAGER_PACKAGE
 import com.kuroneko.monolauncher.TEXT_SIZES
 import com.kuroneko.monolauncher.Usage
@@ -215,6 +216,7 @@ fun SettingsScreen(vm: MonoViewModel, openSetup: () -> Unit, openWidgets: () -> 
         LinkRow("KN Task Manager", if (hasTaskManager) "installed" else "not installed") {
             if (!Apps.openTaskManager(ctx)) toast("KN Task Manager isn't installed yet")
         }
+        LinkRow("uninstall KN", "›") { vm.openPage = Screen.Uninstall }
 
         Label("hidden apps", Modifier.padding(top = 28.dp, bottom = 4.dp))
         val hiddenApps = vm.apps.filter { it.packageName in vm.hidden }
@@ -282,7 +284,7 @@ private fun SwitchRow(name: String, checked: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun LinkRow(title: String, value: String?, onClick: () -> Unit) {
+internal fun LinkRow(title: String, value: String?, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

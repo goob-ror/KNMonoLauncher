@@ -1,7 +1,12 @@
 package com.kuroneko.monolauncher.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +47,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -51,8 +58,11 @@ import com.kuroneko.monolauncher.AppEntry
 import com.kuroneko.monolauncher.Apps
 import com.kuroneko.monolauncher.MAX_LABEL_LENGTH
 import com.kuroneko.monolauncher.MonoViewModel
+import com.kuroneko.monolauncher.Screen
 import com.kuroneko.monolauncher.ShizukuState
-import com.kuroneko.monolauncher.letterIndex
+import com.kuroneko.monolauncher.headingPositions
+import com.kuroneko.monolauncher.letterAtRow
+import com.kuroneko.monolauncher.letterSections
 import kotlinx.coroutines.launch
 
 @Composable
@@ -67,7 +77,18 @@ fun DrawerScreen(vm: MonoViewModel, close: () -> Unit) {
     val list = remember(vm.apps, vm.hidden, query) {
         vm.apps.filter { it.packageName !in vm.hidden && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
     }
-    val index = remember(list) { letterIndex(list.map { it.label }) }
+    // Without a search the list is grouped under letter headings; the bar on the right follows along.
+    val grouped = query.isBlank()
+    val sections = remember(list) { letterSections(list) { it.label } }
+    val headings = remember(sections) { headingPositions(sections) }
+    val current by remember(headings) { derivedStateOf { letterAtRow(listState.firstVisibleItemIndex, headings) } }
+    var dragging by remember { mutableStateOf<Char?>(null) }
+    // The letter last picked on the bar stays lit (even near the end, where the list can't scroll that
+    // letter to the top) until you scroll the list yourself.
+    var picked by remember { mutableStateOf<Char?>(null) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) picked = null }
+    }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 8.dp)) {
@@ -90,17 +111,40 @@ fun DrawerScreen(vm: MonoViewModel, close: () -> Unit) {
             },
         )
         Row(Modifier.weight(1f)) {
-            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
-                items(list, key = { it.key }) { app ->
-                    AppRow(app, vm, onRename = { renaming = app }, onDisable = { disabling = app }) {
-                        if (vm.open(ctx, app)) close()
+            Box(Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
+                    if (grouped) {
+                        sections.forEach { (letter, apps) ->
+                            item(key = "heading-$letter") { LetterHeading(letter) }
+                            items(apps, key = { it.key }) { app ->
+                                AppRow(app, vm, onRename = { renaming = app }, onDisable = { disabling = app }) {
+                                    if (vm.open(ctx, app)) close()
+                                }
+                            }
+                        }
+                    } else {
+                        items(list, key = { it.key }) { app ->
+                            AppRow(app, vm, onRename = { renaming = app }, onDisable = { disabling = app }) {
+                                if (vm.open(ctx, app)) close()
+                            }
+                        }
+                    }
+                }
+                // Big letter in the middle while dragging along the bar, so you can see where you are.
+                dragging?.let { c ->
+                    Box(
+                        Modifier.align(Alignment.Center).size(88.dp).background(White, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(c.toString(), color = Black, fontSize = 44.sp, fontWeight = FontWeight.Light, style = CenteredGlyph)
                     }
                 }
             }
-            if (query.isBlank() && index.size > 1) {
-                LetterBar(index.keys.toList()) { letter ->
-                    index[letter]?.let { scope.launch { listState.scrollToItem(it) } }
-                }
+            if (grouped && headings.size > 1) {
+                LetterBar(
+                    headings.keys.toList(), highlighted = dragging ?: picked ?: current,
+                    onDragging = { dragging = it },
+                ) { letter -> picked = letter; headings[letter]?.let { scope.launch { listState.scrollToItem(it) } } }
             }
         }
     }
@@ -142,6 +186,18 @@ private fun AppRow(app: AppEntry, vm: MonoViewModel, onRename: () -> Unit, onDis
             Text(app.label, color = White, fontSize = 20.sp)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (app.packageName == ctx.packageName) {
+                // KN itself: settings, pin, and the safe uninstall (gives home back first).
+                DropdownMenuItem(text = { Text("settings") }, onClick = { vm.openPage = Screen.Settings; menu = false })
+                val pinnedSelf = app.packageName in vm.favorites
+                DropdownMenuItem(
+                    text = { Text(if (pinnedSelf) "unpin from home" else "pin to home") },
+                    onClick = { vm.toggleFavorite(app.packageName); menu = false },
+                )
+                DropdownMenuItem(text = { Text("rename") }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text("uninstall KN") }, onClick = { vm.openPage = Screen.Uninstall; menu = false })
+                return@DropdownMenu
+            }
             val pinned = app.packageName in vm.favorites
             DropdownMenuItem(
                 text = { Text(if (pinned) "unpin from home" else "pin to home") },
@@ -164,32 +220,63 @@ private fun AppRow(app: AppEntry, vm: MonoViewModel, onRename: () -> Unit, onDis
     }
 }
 
-/** Vertical A–Z strip. Tap or drag along it to jump through the list. */
+/** Text style without the font's extra top/bottom padding, so a letter sits in the true middle of a circle. */
+private val CenteredGlyph = TextStyle(
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
+
+/** Small letter above each group of apps. */
 @Composable
-private fun LetterBar(letters: List<Char>, onLetter: (Char) -> Unit) {
+private fun LetterHeading(letter: Char) {
+    Text(
+        letter.toString(), color = Dim, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
+    )
+}
+
+/**
+ * Vertical A–Z strip. Tap or drag along it to jump through the list. [highlighted] is the letter
+ * you're on (shown white in a circle); [onDragging] reports the letter under the finger, or null.
+ */
+@Composable
+private fun LetterBar(
+    letters: List<Char>, highlighted: Char?, onDragging: (Char?) -> Unit, onLetter: (Char) -> Unit,
+) {
     var height by remember { mutableIntStateOf(1) }
     var active by remember { mutableStateOf<Char?>(null) }
     fun pick(y: Float) {
         val i = (y / height * letters.size).toInt().coerceIn(0, letters.lastIndex)
         val c = letters[i]
-        if (c != active) { active = c; onLetter(c) }
+        if (c != active) { active = c; onDragging(c); onLetter(c) }
     }
+    fun release() { active = null; onDragging(null) }
     Column(
         Modifier.fillMaxHeight().width(28.dp)
             .onSizeChanged { height = it.height.coerceAtLeast(1) }
-            .pointerInput(letters) { detectTapGestures { pick(it.y); active = null } }
+            .pointerInput(letters) { detectTapGestures { pick(it.y); release() } }
             .pointerInput(letters) {
                 detectVerticalDragGestures(
                     onDragStart = { pick(it.y) },
-                    onDragEnd = { active = null },
-                    onDragCancel = { active = null },
+                    onDragEnd = { release() },
+                    onDragCancel = { release() },
                 ) { change, _ -> pick(change.position.y) }
             },
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         letters.forEach {
-            Text(it.toString(), fontSize = 11.sp, color = if (it == active) White else Dim)
+            val on = it == highlighted
+            Box(
+                Modifier.size(18.dp).then(if (on) Modifier.background(White, CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    it.toString(), fontSize = 11.sp, style = CenteredGlyph,
+                    color = if (on) Black else Dim,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }
