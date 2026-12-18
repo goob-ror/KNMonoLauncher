@@ -89,7 +89,8 @@ fun DrawerScreen(vm: MonoViewModel, close: () -> Unit) {
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) picked = null }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The keyboard only opens by itself if turned on in Settings; otherwise tap "search".
+    LaunchedEffect(Unit) { if (vm.autoKeyboard) focus.requestFocus() }
 
     Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 8.dp)) {
         BasicTextField(

@@ -170,6 +170,11 @@ class Prefs(context: Context) {
         get() = sp.getString("textSize", "normal")!!
         set(v) = sp.edit().putString("textSize", v).apply()
 
+    /** Open the keyboard automatically when the app list opens. Off by default. */
+    var autoKeyboard: Boolean
+        get() = sp.getBoolean("autoKeyboard", false)
+        set(v) = sp.edit().putBoolean("autoKeyboard", v).apply()
+
     var timerEnd: Long
         get() = sp.getLong("timerEnd", 0L)
         set(v) = sp.edit().putLong("timerEnd", v).apply()
@@ -243,6 +248,7 @@ class Prefs(context: Context) {
         .put("worldZone", worldZone)
         .put("timerMinutes", timerMinutes)
         .put("font", font)
+        .put("autoKeyboard", autoKeyboard)
         .put("textSize", textSize)
         .put("habits", habitsJson(loadHabits()))
         .put("note", note)
@@ -284,6 +290,7 @@ class Prefs(context: Context) {
         o.optString("worldZone").takeIf { it.isEmpty() || isValidZone(it) }?.let { worldZone = it }
         o.optInt("timerMinutes", 25).takeIf { it in listOf(15, 25, 50) }?.let { timerMinutes = it }
         o.optString("font").takeIf { it in FONTS }?.let { font = it }
+        if (o.has("autoKeyboard")) autoKeyboard = o.optBoolean("autoKeyboard", false)
         o.optString("textSize").takeIf { it in TEXT_SIZES }?.let { textSize = it }
         o.optJSONArray("habits")?.let { saveHabits(parseHabits(it.toString())) }
         if (o.has("note")) note = o.optString("note").take(MAX_NOTE_LENGTH)

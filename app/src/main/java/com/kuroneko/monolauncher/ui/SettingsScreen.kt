@@ -155,6 +155,7 @@ fun SettingsScreen(vm: MonoViewModel, openSetup: () -> Unit, openWidgets: () -> 
         ChoiceRow(FONTS, vm.font) { vm.updateFont(it) }
         Text("text size", color = White, fontSize = 17.sp, modifier = Modifier.padding(top = 16.dp))
         ChoiceRow(TEXT_SIZES, vm.textSize) { vm.updateTextSize(it) }
+        SwitchRow("open keyboard in app list", vm.autoKeyboard) { vm.updateAutoKeyboard(!vm.autoKeyboard) }
         Text("app icons", color = White, fontSize = 17.sp, modifier = Modifier.padding(top = 16.dp))
         ChoiceRow(ICON_MODES, vm.iconMode) { vm.updateIconMode(it) }
         Text("mono shows icons in black & white", color = Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))

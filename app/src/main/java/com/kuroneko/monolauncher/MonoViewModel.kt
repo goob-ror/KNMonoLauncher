@@ -36,6 +36,7 @@ class MonoViewModel(app: Application) : AndroidViewModel(app) {
     var layout by mutableStateOf(prefs.layout); private set
     var renames by mutableStateOf(prefs.renames); private set
     var font by mutableStateOf(prefs.font); private set
+    var autoKeyboard by mutableStateOf(prefs.autoKeyboard); private set
     var textSize by mutableStateOf(prefs.textSize); private set
     val todos = mutableStateListOf<Todo>().apply { addAll(prefs.loadTodos()) }
     var undo by mutableStateOf<UndoTodo?>(null); private set
@@ -385,6 +386,7 @@ class MonoViewModel(app: Application) : AndroidViewModel(app) {
     // --- look ---
     fun updateFont(f: String) { if (f in FONTS) { font = f; prefs.font = f } }
     fun updateTextSize(s: String) { if (s in TEXT_SIZES) { textSize = s; prefs.textSize = s } }
+    fun updateAutoKeyboard(on: Boolean) { autoKeyboard = on; prefs.autoKeyboard = on }
 
     // --- focus timer ---
     fun cycleMinutes() {
@@ -419,6 +421,7 @@ class MonoViewModel(app: Application) : AndroidViewModel(app) {
             loadWallImage()
             renames = prefs.renames
             font = prefs.font
+            autoKeyboard = prefs.autoKeyboard
             textSize = prefs.textSize
             timerMinutes = prefs.timerMinutes
             todos.clear(); todos.addAll(prefs.loadTodos())

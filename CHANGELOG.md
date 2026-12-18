@@ -13,6 +13,7 @@
 - **Safe uninstall** (settings › setup › uninstall KN): optional backup, then Android's own "uninstall?" question. When you confirm, Android removes KN and switches the home screen back to your phone's launcher by itself; cancel changes nothing. There's also a "keep KN, just switch home screens" option.
 - Fixed: swipe up on home didn't open the app list. It now opens it once the home page is scrolled to the bottom (swipe down at the top still opens notifications).
 - Fixed: "darken" only worked on the home page; it now darkens the wallpaper on every page.
+- The keyboard no longer opens by itself when you open the app list; tap "search" to type. Turn it back on in settings › look › "open keyboard in app list". Included in backups.
 ### Google Play
 - Targets Android 16 (API 36), the level Google Play requires for new apps and updates. Built with Android Gradle Plugin 8.13 / Gradle 8.13, Kotlin 2.2.21, Compose BOM 2025.10.01, activity 1.11, lifecycle 2.9.4, core 1.17 (the old Compose lint checks crashed in the new lint).
 - Release builds: `gradlew bundleRelease` makes the signed app bundle with your own key and refuses to run without it.
