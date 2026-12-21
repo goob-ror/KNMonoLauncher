@@ -1,5 +1,6 @@
 package com.kuroneko.monolauncher.ui
 
+import androidx.compose.material3.LocalTextStyle
 import android.app.AlarmManager
 import android.content.Intent
 import android.provider.AlarmClock
@@ -34,8 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +58,7 @@ import java.util.Locale
 
 /** Current time, updated right after each minute changes (and whenever the launcher resumes). */
 @Composable
-private fun rememberMinute(tick: Int): Long {
+fun rememberMinute(tick: Int): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(tick) {
         while (true) {
@@ -86,18 +85,27 @@ fun DayProgressWidget(vm: MonoViewModel) {
     }
 }
 
+@Composable
+fun MiniProgress(vm: MonoViewModel, open: () -> Unit) {
+    val now = rememberMinute(vm.tick)
+    val p = remember(now) { progress(LocalDateTime.now()) }
+    Mini("day", "${(p.day * 100).toInt()}%", "year ${(p.year * 100).toInt()}%", onClick = open)
+}
+
 // ---------- Countdown ----------
 
 @Composable
 fun CountdownWidget(vm: MonoViewModel) {
     var editing by remember { mutableStateOf(false) }
     val set = vm.countdownDay != Long.MIN_VALUE
-    Column(Modifier.fillMaxWidth().clickable { editing = true }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("countdown")
+    Column(Modifier.fillMaxWidth().clickable { editing = true }, verticalArrangement = Arrangement.spacedBy(if (LocalSmall.current) 2.dp else 6.dp)) {
+        val small = LocalSmall.current
+        Label(if (small && vm.countdownTitle.isNotBlank()) vm.countdownTitle else "countdown")
         if (!set) {
-            Text("tap to count down to a date", color = Dim, fontSize = 15.sp)
+            Text(if (small) "tap to set" else "tap to count down to a date", color = Dim, fontSize = 15.sp)
         } else {
-            Text(countdownText(vm.countdownDay, vm.todayDay), color = White, fontSize = 32.sp, fontWeight = FontWeight.Light)
+            Text(countdownText(vm.countdownDay, vm.todayDay), color = White, fontSize = if (small) 24.sp else 32.sp, fontWeight = HeadWeight)
+            if (small) return@Column
             val date = LocalDate.ofEpochDay(vm.countdownDay)
                 .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())).lowercase(Locale.getDefault())
             Text(
@@ -127,7 +135,7 @@ private fun CountdownDialog(vm: MonoViewModel, close: () -> Unit) {
                     value = title,
                     onValueChange = { title = it.take(MAX_LABEL_LENGTH) },
                     singleLine = true,
-                    textStyle = TextStyle(color = White, fontSize = 18.sp),
+                    textStyle = LocalTextStyle.current.copy(color = White, fontSize = 18.sp),
                     cursorBrush = SolidColor(White),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
@@ -193,8 +201,9 @@ fun WorldClockWidget(vm: MonoViewModel) {
     val ctx = LocalContext.current
     val now = rememberMinute(vm.tick)
     var picking by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable { picking = true }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("world clock")
+    Column(Modifier.fillMaxWidth().clickable { picking = true }, verticalArrangement = Arrangement.spacedBy(if (LocalSmall.current) 2.dp else 6.dp)) {
+        val small = LocalSmall.current
+        Label(if (small && vm.worldZone.isNotEmpty()) cityLabel(vm.worldZone) else "world clock")
         if (vm.worldZone.isEmpty()) {
             Text("tap to pick a city", color = Dim, fontSize = 15.sp)
         } else {
@@ -202,8 +211,9 @@ fun WorldClockWidget(vm: MonoViewModel) {
             val pattern = if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a"
             val time = instant.atZone(ZoneId.of(vm.worldZone))
                 .format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault())).lowercase(Locale.getDefault())
+            if (small) { Text(time, color = White, fontSize = 24.sp, fontWeight = HeadWeight, maxLines = 1); return@Column }
             Row {
-                Text(time, color = White, fontSize = 32.sp, fontWeight = FontWeight.Light)
+                Text(time, color = White, fontSize = 32.sp, fontWeight = HeadWeight)
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                     Text(cityLabel(vm.worldZone), color = White, fontSize = 15.sp)
@@ -243,7 +253,7 @@ fun NextAlarmWidget(vm: MonoViewModel) {
     val next = remember(now) { ctx.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime }
     Column(
         Modifier.fillMaxWidth().clickable { Apps.start(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (LocalSmall.current) 2.dp else 6.dp),
     ) {
         Label("next alarm")
         if (next == null) {
@@ -252,8 +262,9 @@ fun NextAlarmWidget(vm: MonoViewModel) {
             val pattern = if (DateFormat.is24HourFormat(ctx)) "EEE HH:mm" else "EEE h:mm a"
             val text = Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault())).lowercase(Locale.getDefault())
+            if (LocalSmall.current) { Text(text, color = White, fontSize = 20.sp, fontWeight = HeadWeight, maxLines = 1); return@Column }
             Row {
-                Text(text, color = White, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                Text(text, color = White, fontSize = 24.sp, fontWeight = HeadWeight)
                 Spacer(Modifier.weight(1f))
                 Text("in ${duration(next - now)}", color = Dim, fontSize = 15.sp)
             }
@@ -279,9 +290,15 @@ fun FocusStatsWidget(vm: MonoViewModel) {
 }
 
 @Composable
+fun MiniFocusStats(vm: MonoViewModel, open: () -> Unit) {
+    val s = remember(vm.focusLog, vm.todayDay) { focusStats(vm.focusLog, vm.todayDay) }
+    Mini("focus today", if (s.todayMinutes == 0) "0m" else duration(s.todayMinutes * 60_000L), "${s.streakDays}d streak", onClick = open)
+}
+
+@Composable
 private fun Stat(value: String, label: String) {
     Column {
-        Text(value, color = White, fontSize = 26.sp, fontWeight = FontWeight.Light)
-        Text(label, color = Dim, fontSize = 12.sp)
+        Text(value, color = White, fontSize = 26.sp, fontWeight = HeadWeight)
+        Text(label, color = Dim, fontSize = 14.sp)
     }
 }

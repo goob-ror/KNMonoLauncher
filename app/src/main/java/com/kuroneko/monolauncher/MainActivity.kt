@@ -34,6 +34,16 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import com.kuroneko.monolauncher.ui.LookScreen
+import com.kuroneko.monolauncher.ui.FocusScreen
+import com.kuroneko.monolauncher.ui.SwipesScreen
+import com.kuroneko.monolauncher.ui.HiddenScreen
+import com.kuroneko.monolauncher.ui.BackupScreen
+import com.kuroneko.monolauncher.ui.MoreScreen
+import com.kuroneko.monolauncher.ui.TodosScreen
 import com.kuroneko.monolauncher.ui.DrawerScreen
 import com.kuroneko.monolauncher.ui.FocusBlockDialog
 import com.kuroneko.monolauncher.ui.HomeScreen
@@ -44,12 +54,23 @@ import com.kuroneko.monolauncher.ui.WidgetsScreen
 import com.kuroneko.monolauncher.ui.UninstallScreen
 import com.kuroneko.monolauncher.ui.TasksScreen
 
-enum class Screen { Home, Drawer, Tasks, Settings, Setup, Widgets, Uninstall }
+enum class Screen { Home, Drawer, Tasks, Settings, Setup, Widgets, Uninstall, Look, Focus, Swipes, Hidden, Backup, More, Todos }
+
+/** Pages reached from a button on one of several pages: Back returns to the one it was. */
+private val FROM_ANYWHERE = setOf(Screen.Widgets, Screen.Tasks, Screen.Setup)
+
+/** Where Back leads from each page. Home stays put: a launcher never closes. */
+private fun parentOf(s: Screen) = when (s) {
+    Screen.Look, Screen.Swipes, Screen.Hidden, Screen.Backup, Screen.More, Screen.Todos -> Screen.Settings
+    Screen.Uninstall -> Screen.More
+    else -> Screen.Home
+}
 
 class MainActivity : ComponentActivity() {
     private val vm: MonoViewModel by viewModels()
     private val screen = mutableStateOf(Screen.Home)
     private val fromBelow = mutableStateOf(false)
+    private val cameFrom = mutableStateOf(Screen.Home)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,10 +112,13 @@ class MainActivity : ComponentActivity() {
                         // fromBelow: the app list was opened by swiping up, so it also leaves downwards.
                         val go: (Screen) -> Unit = { s ->
                             if (s != Screen.Home) fromBelow.value = false
+                            if (s in FROM_ANYWHERE) cameFrom.value = screen.value
                             screen.value = s
                         }
-                        // A launcher never closes on Back; it just returns to the home page.
-                        BackHandler { if (screen.value != Screen.Setup) screen.value = Screen.Home }
+                        val goBack: () -> Unit = {
+                            screen.value = if (screen.value in FROM_ANYWHERE) cameFrom.value else parentOf(screen.value)
+                        }
+                        BackHandler { if (screen.value != Screen.Setup || vm.setupDone) goBack() }
                         // Pages slide in from the side they were swiped from: apps from the right
                         // (or from below after a swipe up), settings from the left; others fade.
                         AnimatedContent(
@@ -125,14 +149,27 @@ class MainActivity : ComponentActivity() {
                         ) { page ->
                             when (page) {
                                 Screen.Home -> HomeScreen(vm, go, goUp = { fromBelow.value = true; screen.value = it })
-                                Screen.Drawer -> DrawerScreen(vm) { go(Screen.Home) }
-                                Screen.Tasks -> TasksScreen(vm) { go(Screen.Home) }
-                                Screen.Settings -> SettingsScreen(
-                                    vm, openSetup = { go(Screen.Setup) }, openWidgets = { go(Screen.Widgets) },
-                                ) { go(Screen.Home) }
-                                Screen.Setup -> SetupScreen(vm) { vm.finishSetup(); go(Screen.Home) }
-                                Screen.Widgets -> WidgetsScreen(vm) { go(Screen.Home) }
-                                Screen.Uninstall -> UninstallScreen(vm) { go(Screen.Settings) }
+                                Screen.Drawer -> Box(Modifier.fillMaxSize().swipeAway(toRight = true) { go(Screen.Home) }) {
+                                    DrawerScreen(vm) { go(Screen.Home) }
+                                }
+                                Screen.Tasks -> TasksScreen(vm, goBack)
+                                Screen.Settings -> Box(Modifier.fillMaxSize().swipeAway(toRight = false) { go(Screen.Home) }) {
+                                    SettingsScreen(vm, go, goBack)
+                                }
+                                Screen.Setup -> SetupScreen(vm) {
+                                    val again = vm.setupDone
+                                    vm.finishSetup()
+                                    if (again) goBack() else go(Screen.Home)
+                                }
+                                Screen.Widgets -> WidgetsScreen(vm, goBack)
+                                Screen.Look -> LookScreen(vm, goBack)
+                                Screen.Focus -> FocusScreen(vm, goBack)
+                                Screen.Swipes -> SwipesScreen(vm, goBack)
+                                Screen.Hidden -> HiddenScreen(vm, goBack)
+                                Screen.Backup -> BackupScreen(vm, goBack)
+                                Screen.Todos -> TodosScreen(vm, goBack)
+                                Screen.More -> MoreScreen(vm, go, goBack)
+                                Screen.Uninstall -> UninstallScreen(vm, goBack)
                             }
                         }
                         // Pages asked for by the view model (e.g. tapping KN in its own app list).
@@ -173,4 +210,13 @@ class MainActivity : ComponentActivity() {
         // Pressing Home during the first-run setup keeps you on it (e.g. right after picking KN as home).
         if (screen.value != Screen.Setup) screen.value = Screen.Home
     }
+}
+
+/** Swiping back the way the page came in closes it: apps to the right, settings to the left. */
+private fun Modifier.swipeAway(toRight: Boolean, close: () -> Unit) = pointerInput(toRight) {
+    var moved = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { moved = 0f },
+        onDragEnd = { if ((if (toRight) moved else -moved) > 80.dp.toPx()) close() },
+    ) { _, by -> moved += by }
 }

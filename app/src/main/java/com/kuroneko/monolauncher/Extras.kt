@@ -18,20 +18,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ---------- Today's calendar events (needs READ_CALENDAR) ----------
+// ---------- Upcoming calendar events (needs READ_CALENDAR) ----------
 
 data class CalEvent(val eventId: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean)
 
 object CalendarEvents {
+    private const val DAYS_AHEAD = 90L
+
     fun hasAccess(context: Context) =
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    /** Today's events in start order. Uses Julian days so all-day events land on the right day. */
-    suspend fun today(context: Context): List<CalEvent> = withContext(Dispatchers.IO) {
+    /**
+     * Events from today up to [DAYS_AHEAD] days on, in start order; a repeating one only once, with its
+     * next date. Uses Julian days so all-day events land on the right day.
+     */
+    suspend fun upcoming(context: Context): List<CalEvent> = withContext(Dispatchers.IO) {
         if (!hasAccess(context)) return@withContext emptyList()
-        val day = julianDay(todayEpochDay())
+        val today = todayEpochDay()
+        val now = System.currentTimeMillis()
         val uri = CalendarContract.Instances.CONTENT_BY_DAY_URI.buildUpon()
-            .appendPath(day.toString()).appendPath(day.toString()).build()
+            .appendPath(julianDay(today).toString()).appendPath(julianDay(today + DAYS_AHEAD).toString()).build()
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
             CalendarContract.Instances.TITLE,
@@ -43,11 +49,13 @@ object CalendarEvents {
         try {
             context.contentResolver.query(
                 uri, projection, "${CalendarContract.Instances.VISIBLE} = 1", null,
-                "${CalendarContract.Instances.ALL_DAY} DESC, ${CalendarContract.Instances.BEGIN} ASC",
+                "${CalendarContract.Instances.BEGIN} ASC",
             )?.use { c ->
-                while (c.moveToNext() && out.size < 20) {
+                val seen = HashSet<Long>()
+                while (c.moveToNext() && out.size < 60) {
                     val title = c.getString(1)?.trim().orEmpty().ifEmpty { "(no title)" }
-                    out += CalEvent(c.getLong(0), title.take(80), c.getLong(2), c.getLong(3), c.getInt(4) == 1)
+                    val e = CalEvent(c.getLong(0), title.take(80), c.getLong(2), c.getLong(3), c.getInt(4) == 1)
+                    if (!e.over(now, today) && seen.add(e.eventId)) out += e
                 }
             }
         } catch (e: Exception) {

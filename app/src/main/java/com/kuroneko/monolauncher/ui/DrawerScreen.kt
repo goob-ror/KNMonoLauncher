@@ -1,5 +1,9 @@
 package com.kuroneko.monolauncher.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -60,8 +64,8 @@ import com.kuroneko.monolauncher.MAX_LABEL_LENGTH
 import com.kuroneko.monolauncher.MonoViewModel
 import com.kuroneko.monolauncher.Screen
 import com.kuroneko.monolauncher.ShizukuState
-import com.kuroneko.monolauncher.headingPositions
 import com.kuroneko.monolauncher.letterAtRow
+import com.kuroneko.monolauncher.headingPositions
 import com.kuroneko.monolauncher.letterSections
 import kotlinx.coroutines.launch
 
@@ -92,25 +96,38 @@ fun DrawerScreen(vm: MonoViewModel, close: () -> Unit) {
     // The keyboard only opens by itself if turned on in Settings; otherwise tap "search".
     LaunchedEffect(Unit) { if (vm.autoKeyboard) focus.requestFocus() }
 
-    Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 8.dp)) {
-        BasicTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            textStyle = TextStyle(color = White, fontSize = 30.sp, fontWeight = FontWeight.Light),
-            cursorBrush = SolidColor(White),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                list.firstOrNull()?.let { if (vm.open(ctx, it)) close() }
-            }),
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp, end = 20.dp).focusRequester(focus),
-            decorationBox = { inner ->
-                Box {
-                    if (query.isEmpty()) Text("search", color = Dim, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                    inner()
-                }
-            },
-        )
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = White, fontSize = 18.sp),
+                cursorBrush = SolidColor(White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = {
+                    list.firstOrNull()?.let { if (vm.open(ctx, it)) close() }
+                }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                decorationBox = { inner ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).background(Panel, RoundedCornerShape(26.dp))
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlyphIcon(Glyphs.Search, Dim, 20.dp, 2.5f)
+                        Box(Modifier.padding(start = 12.dp).weight(1f)) {
+                            if (query.isEmpty()) Text("search apps", color = Dim, fontSize = 18.sp)
+                            inner()
+                        }
+                    }
+                },
+            )
+            BackText(close)
+        }
         Row(Modifier.weight(1f)) {
             Box(Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -137,7 +154,7 @@ fun DrawerScreen(vm: MonoViewModel, close: () -> Unit) {
                         Modifier.align(Alignment.Center).size(88.dp).background(White, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(c.toString(), color = Black, fontSize = 44.sp, fontWeight = FontWeight.Light, style = CenteredGlyph)
+                        Text(c.toString(), color = Black, fontSize = 44.sp, fontWeight = HeadWeight, style = CenteredGlyph)
                     }
                 }
             }
@@ -177,14 +194,14 @@ private fun AppRow(app: AppEntry, vm: MonoViewModel, onRename: () -> Unit, onDis
         Row(
             Modifier.fillMaxWidth()
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true })
-                .padding(vertical = if (vm.iconMode == "off") 11.dp else 7.dp),
+                .padding(vertical = if (vm.iconMode == "off") 13.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (vm.iconMode != "off") {
-                AppIcon(app, vm.iconMode, 32.dp)
+                AppIcon(app, vm.iconMode, 40.dp)
                 Spacer(Modifier.width(16.dp))
             }
-            Text(app.label, color = White, fontSize = 20.sp)
+            Text(app.label, color = White, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (app.packageName == ctx.packageName) {
@@ -238,7 +255,7 @@ private fun LetterHeading(letter: Char) {
 
 /**
  * Vertical A–Z strip. Tap or drag along it to jump through the list. [highlighted] is the letter
- * you're on (shown white in a circle); [onDragging] reports the letter under the finger, or null.
+ * you're on (shown in a filled circle); [onDragging] reports the letter under the finger, or null.
  */
 @Composable
 private fun LetterBar(
@@ -269,11 +286,11 @@ private fun LetterBar(
         letters.forEach {
             val on = it == highlighted
             Box(
-                Modifier.size(18.dp).then(if (on) Modifier.background(White, CircleShape) else Modifier),
+                Modifier.size(20.dp).then(if (on) Modifier.background(White, CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    it.toString(), fontSize = 11.sp, style = CenteredGlyph,
+                    it.toString(), fontSize = 13.sp, style = CenteredGlyph,
                     color = if (on) Black else Dim,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -297,13 +314,13 @@ private fun RenameDialog(app: AppEntry, onDismiss: () -> Unit, onSave: (String) 
                     value = name,
                     onValueChange = { name = it.take(MAX_LABEL_LENGTH) },
                     singleLine = true,
-                    textStyle = TextStyle(color = White, fontSize = 20.sp),
+                    textStyle = LocalTextStyle.current.copy(color = White, fontSize = 20.sp),
                     cursorBrush = SolidColor(White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onSave(name) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
-                Text("original: ${app.originalLabel} · leave empty to reset", color = Dim, fontSize = 12.sp,
+                Text("original: ${app.originalLabel} · leave empty to reset", color = Dim, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 12.dp))
             }
         },

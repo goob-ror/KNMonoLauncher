@@ -53,7 +53,7 @@ fun UninstallScreen(vm: MonoViewModel, back: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).verticalScroll(rememberScrollState())) {
         PageHeader("uninstall KN", back)
         Text(
             "your phone is never left without a home screen: when KN is removed, Android switches back to " +
@@ -66,14 +66,14 @@ fun UninstallScreen(vm: MonoViewModel, back: () -> Unit) {
             val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
             exportLauncher.launch("kn-mono-backup-$day.json")
         }
-        Text("restore it later from settings › backup if you reinstall KN", color = Faint, fontSize = 12.sp)
+        Text("restore it later from settings › backup if you reinstall KN", color = Dim, fontSize = 14.sp)
 
         Label("2 · uninstall", Modifier.padding(top = 28.dp, bottom = 12.dp))
         Pill("uninstall KN") { Apps.uninstall(ctx, ctx.packageName) }
         Text(
             "android asks “uninstall?”. OK removes KN and gives the home screen back to $target. " +
                 "cancel changes nothing.",
-            color = Faint, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 14.dp),
+            color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 14.dp),
         )
 
         Label("or just switch home screens", Modifier.padding(top = 28.dp, bottom = 4.dp))
@@ -82,7 +82,7 @@ fun UninstallScreen(vm: MonoViewModel, back: () -> Unit) {
         }
         Text(
             if (isHome) "KN stays installed and you can switch back any time." else "KN isn't your home screen right now.",
-            color = Faint, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 32.dp),
+            color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(bottom = 32.dp),
         )
     }
 }

@@ -37,7 +37,17 @@ data class AppEntry(
     val key get() = "$packageName/$activityName"
 }
 
-data class Todo(val id: Long, val text: String, val done: Boolean)
+/**
+ * [eventId] is its calendar entry when to-dos are linked: 0 = none yet, -1 = deleted in the calendar.
+ * [synced] is the title both sides last agreed on and [day] the entry's day.
+ */
+data class Todo(
+    val id: Long, val text: String, val done: Boolean,
+    val eventId: Long = 0, val synced: String = "", val day: Long = 0,
+) {
+    /** Forgets the entry but keeps the planned day for a new one. */
+    fun unlinked() = copy(eventId = 0, synced = "")
+}
 
 data class UsageItem(val packageName: String, val label: String, val foregroundMs: Long, val lastUsed: Long)
 
@@ -70,7 +80,7 @@ class Prefs(context: Context) {
 
     fun loadTodos(): List<Todo> = parseTodos(sp.getString("todos", "[]")!!)
 
-    fun saveTodos(list: List<Todo>) = sp.edit().putString("todos", todosJson(list).toString()).apply()
+    fun saveTodos(list: List<Todo>) = sp.edit().putString("todos", todosJson(list, links = true).toString()).apply()
 
     var favorites: List<String>
         get() = sp.getString("favorites", "")!!.split(',').filter { it.isNotBlank() }
@@ -79,6 +89,32 @@ class Prefs(context: Context) {
     var hidden: Set<String>
         get() = sp.getStringSet("hidden", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("hidden", v).apply()
+
+    /** The calendar to-dos are kept in, or 0 when that's off. */
+    var todoCalendar: Long
+        get() = sp.getLong("todoCalendar", 0)
+        set(v) = sp.edit().putLong("todoCalendar", v).apply()
+
+    /** False until something was pinned or unpinned, so a fresh install can start with the basics. */
+    val hasFavorites: Boolean get() = sp.contains("favorites")
+
+    /** Where things are on the home grid. What isn't in here gets a place by itself. */
+    var cells: Map<String, Cell>
+        get() = try { parseCells(JSONObject(sp.getString("cells", "{}")!!)) } catch (e: Exception) { emptyMap() }
+        set(v) = sp.edit().putString("cells", cellsJson(v).toString()).apply()
+
+    private fun cellsJson(cells: Map<String, Cell>) = JSONObject().apply {
+        cells.forEach { (k, c) -> put(k, JSONArray().put(c.x).put(c.y)) }
+    }
+    private fun parseCells(o: JSONObject): Map<String, Cell> = o.keys().asSequence().filter(::isGridKey).mapNotNull { k ->
+        val a = o.optJSONArray(k) ?: return@mapNotNull null
+        k to Cell(a.optInt(0).coerceIn(0, COLUMNS - 1), a.optInt(1).coerceIn(0, MAX_ROW))
+    }.toMap()
+
+    /** Widgets shown at half width. */
+    var small: Set<String>
+        get() = sp.getString("small", "")!!.split(',').filter { it in SMALL_WIDGETS }.toSet()
+        set(v) = sp.edit().putString("small", v.joinToString(",")).apply()
 
     /** Home widgets in order, top to bottom. Older versions saved an on/off set instead. */
     var layout: List<String>
@@ -102,6 +138,17 @@ class Prefs(context: Context) {
     var wallDim: Int
         get() = sp.getInt("wallDim", 50).takeIf { it in DIM_LEVELS } ?: 50
         set(v) = sp.edit().putInt("wallDim", v).apply()
+
+    /** The phone's lock screen / home wallpapers are KN's (see PhoneWallpaper.kt). */
+    var lockWall: Boolean
+        get() = sp.getBoolean("lockWall", false)
+        set(v) = sp.edit().putBoolean("lockWall", v).apply()
+    var homeWall: Boolean
+        get() = sp.getBoolean("homeWall", false)
+        set(v) = sp.edit().putBoolean("homeWall", v).apply()
+    var lockLook: String
+        get() = sp.getString("lockLook", "black")!!.takeIf { it in LOCK_LOOKS } ?: "black"
+        set(v) = sp.edit().putString("lockLook", v).apply()
 
     var wallGray: Boolean
         get() = sp.getBoolean("wallGray", true)
@@ -233,16 +280,21 @@ class Prefs(context: Context) {
 
     fun exportJson(): String = JSONObject()
         .put("app", "kn-mono-launcher")
-        .put("version", 2)
+        .put("version", 3)
         .put("todos", todosJson(loadTodos()))
         .put("favorites", JSONArray(favorites))
         .put("hidden", JSONArray(hidden.toList()))
         .put("renames", JSONObject(renames))
         .put("layout", JSONArray(layout))
+        .put("small", JSONArray(small.toList()))
+        .put("cells", cellsJson(cells))
         .put("iconMode", iconMode)
         .put("wallpaper", if (wallpaper == "image") "black" else wallpaper) // the picture itself isn't in the backup
         .put("wallDim", wallDim)
         .put("wallGray", wallGray)
+        .put("lockWall", lockWall)
+        .put("homeWall", homeWall)
+        .put("lockLook", lockLook)
         .put("countdownTitle", countdownTitle)
         .put("countdownDay", countdownDay)
         .put("worldZone", worldZone)
@@ -262,9 +314,9 @@ class Prefs(context: Context) {
         val o = try { JSONObject(text) } catch (e: Exception) { return false }
         if (o.optString("app") != "kn-mono-launcher") return false
 
-        o.optJSONArray("todos")?.let { saveTodos(parseTodos(it.toString())) }
+        o.optJSONArray("todos")?.let { saveTodos(parseTodos(it.toString()).map { t -> t.unlinked() }) }
         o.optJSONArray("favorites")?.let { a ->
-            favorites = (0 until a.length()).map { a.optString(it) }.filter(::isValidPackage).take(7)
+            favorites = (0 until a.length()).map { a.optString(it) }.filter(::isValidPackage).take(MAX_FAVORITES)
         }
         o.optJSONArray("hidden")?.let { a ->
             hidden = (0 until a.length()).map { a.optString(it) }.filter(::isValidPackage).toSet()
@@ -281,10 +333,16 @@ class Prefs(context: Context) {
         } else o.optJSONArray("widgets")?.let { a ->
             layout = layoutFromOldSet((0 until a.length()).map { a.optString(it) }.toSet())
         }
+        // Backups from before the grid have no places: things line up in order again.
+        if (o.has("layout") || o.has("widgets")) cells = o.optJSONObject("cells")?.let(::parseCells) ?: emptyMap()
+        o.optJSONArray("small")?.let { a -> small = (0 until a.length()).map { a.optString(it) }.filter { it in SMALL_WIDGETS }.toSet() }
         o.optString("iconMode").takeIf { it in ICON_MODES }?.let { iconMode = it }
         o.optString("wallpaper").takeIf { it == "black" || it == "phone" }?.let { wallpaper = it }
         o.optInt("wallDim", -1).takeIf { it in DIM_LEVELS }?.let { wallDim = it }
         if (o.has("wallGray")) wallGray = o.optBoolean("wallGray", true)
+        if (o.has("lockWall")) lockWall = o.optBoolean("lockWall", false)
+        if (o.has("homeWall")) homeWall = o.optBoolean("homeWall", false)
+        o.optString("lockLook").takeIf { it in LOCK_LOOKS }?.let { lockLook = it }
         if (o.has("countdownTitle")) countdownTitle = o.optString("countdownTitle").trim().take(MAX_LABEL_LENGTH)
         if (o.has("countdownDay")) countdownDay = o.optLong("countdownDay", Long.MIN_VALUE)
         o.optString("worldZone").takeIf { it.isEmpty() || isValidZone(it) }?.let { worldZone = it }
@@ -302,8 +360,13 @@ class Prefs(context: Context) {
         return true
     }
 
-    private fun todosJson(list: List<Todo>) = JSONArray().apply {
-        list.forEach { put(JSONObject().put("id", it.id).put("text", it.text).put("done", it.done)) }
+    /** Calendar [links] only mean something on this phone, so they stay out of backups. */
+    private fun todosJson(list: List<Todo>, links: Boolean = false) = JSONArray().apply {
+        list.forEach {
+            val o = JSONObject().put("id", it.id).put("text", it.text).put("done", it.done)
+            if (links && (it.eventId != 0L || it.day != 0L)) o.put("event", it.eventId).put("synced", it.synced).put("day", it.day)
+            put(o)
+        }
     }
 
     private fun habitsJson(list: List<Habit>) = JSONArray().apply {
@@ -331,7 +394,10 @@ class Prefs(context: Context) {
         (0 until arr.length()).mapNotNull {
             val o = arr.optJSONObject(it) ?: return@mapNotNull null
             val text = o.optString("text").trim().take(MAX_TODO_LENGTH)
-            if (text.isEmpty()) null else Todo(o.optLong("id", it.toLong()), text, o.optBoolean("done"))
+            if (text.isEmpty()) null else Todo(
+                o.optLong("id", it.toLong()), text, o.optBoolean("done"),
+                o.optLong("event"), o.optString("synced"), o.optLong("day"),
+            )
         }
     } catch (e: Exception) {
         emptyList()
@@ -411,6 +477,21 @@ object Apps {
         } catch (e: Exception) {
             // Not supported on this phone; ignore.
         }
+    }
+
+    /** Phone, messages, camera and maps, whichever this phone has: pinned on a fresh install. */
+    fun basics(context: Context, apps: List<AppEntry>): List<String> {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        fun handler(i: Intent): String? = pm.resolveActivity(i, 0)?.activityInfo?.packageName
+        val wanted = listOf(
+            handler(Intent(Intent.ACTION_DIAL)),
+            android.provider.Telephony.Sms.getDefaultSmsPackage(context),
+            handler(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
+            handler(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0"))),
+        )
+        // A package of "android" means the system would ask which app to use; skip those.
+        return wanted.filterNotNull().distinct().filter { pkg -> apps.any { it.packageName == pkg } }
     }
 }
 

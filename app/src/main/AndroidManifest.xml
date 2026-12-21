@@ -14,8 +14,13 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Swipe down on home opens the notification panel -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
-    <!-- "Today" widget: read-only access to calendar events (asked when you tap the widget) -->
+    <!-- Lets KN paint the phone's lock screen and home wallpaper (settings > look). No prompt. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Calendar widget: read-only access to calendar events (asked when you tap the widget) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Optional "to-dos in Google Calendar": KN adds, changes and removes only the entries it made -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- Lets the launcher see every app that has an icon (Android 11+) -->
     <queries>

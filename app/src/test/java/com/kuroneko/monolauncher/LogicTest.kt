@@ -288,4 +288,147 @@ class LogicTest {
         assertEquals('M', letterAtRow(7, headings))
         assertNull(letterAtRow(0, emptyMap()))
     }
+
+    @Test
+    fun ticksCountStartedMinutes() {
+        assertEquals(25, minutesLeft(25 * 60_000L, 25))
+        assertEquals(25, minutesLeft(24 * 60_000L + 1, 25))
+        assertEquals(24, minutesLeft(24 * 60_000L, 25))
+        assertEquals(1, minutesLeft(1, 25))
+        assertEquals(0, minutesLeft(-5_000, 25))
+        assertEquals(15, minutesLeft(99 * 60_000L, 15)) // never more than the session has
+    }
+
+    @Test
+    fun smallWidgetsExist() {
+        assertEquals(WIDGET_KEYS.toSet() - W_FAVORITES, SMALL_WIDGETS)
+    }
+
+    private fun List<Box>.at(key: String) = first { it.key == key }.cell
+    private fun List<Box>.tidy() = all { a -> none { it !== a && it.hits(a) } && a.x >= 0 && a.x + a.w <= COLUMNS && a.y >= 0 }
+
+    @Test
+    fun aNewHomeFillsInOrder() {
+        val a = appKey("com.a"); val b = appKey("com.b")
+        val items = listOf(GridItem(W_CLOCK, 4, 7), GridItem(a, 1, 2), GridItem(b, 1, 2), GridItem(W_ALARM, 2, 4), GridItem(W_WORLD, 2, 4), GridItem(W_TODO, 4, 3))
+        val home = layHome(items, emptyMap())
+        assertTrue(home.tidy())
+        assertEquals(listOf(Cell(0, 0), Cell(0, 7), Cell(1, 7), Cell(2, 7), Cell(0, 9), Cell(0, 13)), home.map { it.cell })
+        assertEquals(emptyList<Box>(), layHome(emptyList(), emptyMap()))
+        assertEquals(listOf("x", a, b, "y"), homeKeys(listOf("x", W_FAVORITES, "y"), listOf(a, b)))
+    }
+
+    @Test
+    fun savedPlacesAndGapsStay() {
+        val a = appKey("com.a"); val b = appKey("com.b"); val c = appKey("com.c")
+        val cells = mapOf(a to Cell(3, 20), W_TODO to Cell(0, 4), W_NOTE to Cell(0, 7), b to Cell(0, 0))
+        fun items(todo: Int) = listOf(GridItem(W_TODO, 4, todo), GridItem(W_NOTE, 4, 3), GridItem(b, 1, 2), GridItem(a, 1, 2))
+        layHome(items(3), cells).let { h -> cells.forEach { (k, v) -> assertEquals(v, h.at(k)) } }
+        // A longer list pushes what's below it, but not the app with room above it.
+        layHome(items(6), cells).let { h ->
+            assertTrue(h.tidy())
+            assertEquals(Cell(0, 10), h.at(W_NOTE)); assertEquals(Cell(3, 20), h.at(a))
+        }
+        // New: an app goes near the last one, a widget to the end.
+        val more = layHome(items(3) + GridItem(c, 1, 2) + GridItem(W_ALARM, 2, 2), cells)
+        assertEquals(Cell(0, 20), more.at(c)); assertEquals(Cell(0, 22), more.at(W_ALARM))
+    }
+
+    @Test
+    fun droppingMakesRoom() {
+        val home = listOf(Box("a", 0, 0, 1, 4), Box("b", 1, 0, 1, 4), Box("s", 2, 0, 2, 8), Box("w", 0, 8, 4, 5))
+        // An empty place: nothing else moves.
+        makeRoom(home, "a", 0, 4).let { assertEquals(Cell(0, 4), it.at("a")); assertEquals(home.drop(1).toSet(), (it - it.first { b -> b.key == "a" }).toSet()) }
+        // Onto another app: they trade places.
+        makeRoom(home, "a", 1, 0).let { assertEquals(Cell(1, 0), it.at("a")); assertEquals(Cell(0, 0), it.at("b")) }
+        // Far away, with a gap that stays.
+        assertEquals(Cell(2, 30), makeRoom(home, "a", 2, 30).at("a"))
+        assertEquals(Cell(2, 0), makeRoom(home, "s", 9, -4).at("s"))
+        // Whatever goes wherever: nothing ever overlaps or gets lost.
+        for (b in home) for (x in 0..3) for (y in 0..20) makeRoom(home, b.key, x, y).let {
+            assertTrue("$b to $x,$y: $it", it.tidy())
+            assertEquals(4, it.size)
+            assertEquals(Cell(x.coerceAtMost(4 - b.w), y), it.at(b.key))
+        }
+        assertEquals(home, makeRoom(home, "gone", 0, 0))
+    }
+
+    @Test
+    fun gapsCloseAndTheListSorts() {
+        val home = listOf(Box("a", 1, 3, 1, 2), Box("w", 0, 9, 4, 3), Box("v", 0, 14, 4, 2))
+        assertEquals(listOf(Cell(1, 0), Cell(0, 2), Cell(0, 5)), closeGaps(home).map { it.cell })
+        val up = moveBefore(home, "v", "w")
+        assertTrue(up.tidy())
+        assertEquals(Cell(0, 9), up.at("v")); assertEquals(Cell(0, 11), up.at("w")); assertEquals(Cell(1, 3), up.at("a"))
+        val down = moveBefore(home, "w", null)
+        assertTrue(down.tidy())
+        assertEquals(Cell(0, 11), down.at("v")); assertEquals(Cell(0, 13), down.at("w"))
+
+        val rows = listOf(60f, 60f, 60f)
+        assertEquals(0, listIndex(rows, 60f, -50f))
+        assertEquals(1, listIndex(rows, 60f, 60f))
+        assertEquals(2, listIndex(rows, 60f, 95f))
+        assertEquals(3, listIndex(rows, 60f, 500f))
+    }
+
+    @Test
+    fun hiddenWidgetsKeepTheirPlace() {
+        assertEquals(listOf("c", "x", "a", "b"), mergeOrder(listOf("a", "x", "b", "c"), listOf("c", "a", "b")))
+        assertEquals(listOf("a", "b"), mergeOrder(listOf("a", "b"), listOf("b", "gone")))
+    }
+    @Test
+    fun todosFollowTheCalendar() {
+        val t = Todo(1, "milk", false, eventId = 9, synced = "milk", day = 100)
+        fun entry(title: String, day: Long = 100, allDay: Boolean = true) = TodoEntry(title, day, allDay)
+        assertEquals(TodoStep(t, null, null), reconcile(t, entry("milk"), 100))
+        // Changed in KN.
+        val done = reconcile(t.copy(done = true), entry("milk"), 100)
+        assertEquals("\u2713 milk", done.title)
+        assertEquals("\u2713 milk", done.todo.synced)
+        // Changed in the calendar.
+        assertEquals("oat milk", reconcile(t, entry("oat milk"), 100).todo.text)
+        assertTrue(reconcile(t, entry("\u2713 milk"), 100).todo.done)
+        assertEquals("milk", reconcile(t, entry(""), 100).todo.text)
+        // Changed in both: KN wins.
+        assertEquals("tea", reconcile(t.copy(text = "tea"), entry("oat milk"), 100).title)
+        // A long title from the calendar is cut in KN but never written back.
+        val long = reconcile(t, entry("m".repeat(5_000)), 100)
+        assertEquals(null, long.title)
+        assertEquals(null, reconcile(long.todo, entry("m".repeat(5_000)), 100).title)
+        // Open ones move along; done, later and timed ones stay.
+        assertEquals(102L, reconcile(t, entry("milk"), 102).day)
+        assertEquals(null, reconcile(t.copy(done = true, synced = "\u2713 milk"), entry("\u2713 milk"), 102).day)
+        assertEquals(105L, reconcile(t, entry("milk", 105), 102).todo.day)
+        assertEquals(null, reconcile(t, entry("milk", 100, allDay = false), 102).day)
+    }
+
+    @Test
+    fun nextEventsSkipWhatIsOverAndLookAhead() {
+        val zone = java.time.ZoneId.of("Asia/Manila") // ahead of UTC, where all-day events are stored
+        val hour = 3_600_000L
+        val midnight = java.time.LocalDate.ofEpochDay(100).atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = midnight + 10 * hour
+        fun timed(id: Long, from: Long, to: Long) = CalEvent(id, "e$id", midnight + from * hour, midnight + to * hour, false)
+        fun allDay(id: Long, day: Long) = CalEvent(id, "e$id", day * DAY_MS, (day + 1) * DAY_MS, true)
+        val list = listOf(allDay(1, 99), allDay(2, 100), timed(3, 8, 9), timed(4, 9, 11), timed(5, 15, 16), allDay(6, 101), timed(7, 33, 34))
+        assertEquals(listOf(4L, 5L, 2L, 7L, 6L), nextEvents(list, now, zone).map { it.eventId })
+        // Nothing left today: the next one is tomorrow's.
+        assertEquals(7L, nextEvents(listOf(timed(3, 8, 9), timed(7, 33, 34)), now, zone).first().eventId)
+        assertEquals(100L, timed(8, -30, 40).day(100, zone)) // still running since yesterday
+        assertEquals(101L, timed(7, 33, 34).day(100, zone))
+        assertEquals("today", dayName(100, 100))
+        assertEquals("tomorrow", dayName(101, 100))
+        assertEquals("sun 12 apr", dayName(101, 90, java.util.Locale.ENGLISH))
+    }
+
+    @Test
+    fun pictureFillsTheLockScreen() {
+        // Wide photo on a tall screen: cut on the sides, centered.
+        assertEquals(listOf(1050, 0, 1950, 2000), coverCrop(3000, 2000, 720, 1600))
+        // Tall photo: cut top and bottom.
+        assertEquals(listOf(0, 1100, 720, 2700), coverCrop(720, 3800, 720, 1600))
+        // Same shape: all of it.
+        assertEquals(listOf(0, 0, 1440, 3200), coverCrop(1440, 3200, 720, 1600))
+        assertEquals(listOf(0, 0, 0, 0), coverCrop(0, 0, 720, 1600))
+    }
 }

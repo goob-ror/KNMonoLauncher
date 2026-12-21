@@ -63,7 +63,7 @@ fun TasksScreen(vm: MonoViewModel, back: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         PageHeader("tasks", back)
 
         Label("memory")
@@ -80,7 +80,7 @@ fun TasksScreen(vm: MonoViewModel, back: () -> Unit) {
         message?.let { Text(it, color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         val canStop = vm.shizuku == ShizukuState.Ready
         if (canStop) {
-            Text("shizuku on · \"stop\" force-stops an app", color = Faint, fontSize = 12.sp,
+            Text("shizuku on · \"stop\" force-stops an app", color = Dim, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 10.dp))
         }
 
@@ -97,7 +97,7 @@ fun TasksScreen(vm: MonoViewModel, back: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(u.label, color = White, fontSize = 17.sp)
-                            Text("${duration(u.foregroundMs)} on screen · ${ago(u.lastUsed)}", color = Dim, fontSize = 12.sp)
+                            Text("${duration(u.foregroundMs)} on screen · ${ago(u.lastUsed)}", color = Dim, fontSize = 14.sp)
                         }
                         if (canStop) {
                             Text("stop", color = White, fontSize = 14.sp,

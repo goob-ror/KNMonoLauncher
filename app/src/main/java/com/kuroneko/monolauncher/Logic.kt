@@ -88,6 +88,7 @@ fun isValidAppKey(s: String) = s.length <= 512 && COMPONENT_RE.matches(s)
 
 const val MAX_TODO_LENGTH = 300
 const val MAX_LABEL_LENGTH = 40
+const val MAX_FAVORITES = 24
 
 // ---------- Formatting ----------
 
@@ -194,8 +195,8 @@ data class WidgetInfo(val key: String, val name: String, val about: String, val 
 val WIDGET_CATALOG = listOf(
     WidgetInfo(W_CLOCK, "clock", "big time and date. tap for alarms or calendar", "nothing extra"),
     WidgetInfo(W_STATUS, "resources", "battery, temperature, ram, storage, cpu", "nothing extra"),
-    WidgetInfo(W_CALENDAR, "today's calendar", "today's events", "calendar permission (read only)"),
-    WidgetInfo(W_FAVORITES, "pinned apps", "up to 7 apps you pin from the drawer", "nothing extra"),
+    WidgetInfo(W_CALENDAR, "calendar", "your next events", "calendar permission (read only)"),
+    WidgetInfo(W_FAVORITES, "apps on home", "apps you pin from the app list, each with its own place", "nothing extra"),
     WidgetInfo(W_FOCUS, "focus timer", "15 / 25 / 50 min sessions", "notifications, alarms & reminders"),
     WidgetInfo(W_FOCUS_STATS, "focus stats", "sessions and minutes today, week total, day streak", "nothing extra"),
     WidgetInfo(W_TODO, "to-do list", "add, check off, hold to delete", "nothing extra"),
@@ -208,6 +209,9 @@ val WIDGET_CATALOG = listOf(
     WidgetInfo(W_USAGE, "screen time", "today's total and top 3 apps", "usage access"),
 )
 val WIDGET_KEYS = WIDGET_CATALOG.map { it.key }.toSet()
+
+/** Widgets that also have a compact half-size version, so two fit side by side. */
+val SMALL_WIDGETS = WIDGET_KEYS.toSet() - W_FAVORITES
 fun widgetInfo(key: String) = WIDGET_CATALOG.first { it.key == key }
 
 /** What a fresh install shows, top to bottom. */
@@ -271,6 +275,24 @@ fun focusStats(log: Map<Long, Pair<Int, Int>>, today: Long): FocusStats {
 val ICON_MODES = listOf("off", "mono", "color")
 val WALLPAPER_MODES = listOf("black", "phone", "image")
 val DIM_LEVELS = listOf(0, 25, 50, 75, 90)
+
+/** What the lock screen wallpaper shows: plain black, or KN's own picture as on home. */
+val LOCK_LOOKS = listOf("black", "picture")
+
+/**
+ * The part of a [srcW] x [srcH] picture that fills a [dstW] x [dstH] screen without stretching:
+ * the middle, cut on the sides or top and bottom. Left, top, right, bottom in picture pixels.
+ */
+fun coverCrop(srcW: Int, srcH: Int, dstW: Int, dstH: Int): List<Int> {
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return listOf(0, 0, srcW.coerceAtLeast(0), srcH.coerceAtLeast(0))
+    return if (srcW.toLong() * dstH > srcH.toLong() * dstW) {
+        val w = (srcH.toLong() * dstW / dstH).toInt()
+        listOf((srcW - w) / 2, 0, (srcW - w) / 2 + w, srcH)
+    } else {
+        val h = (srcW.toLong() * dstH / dstW).toInt()
+        listOf(0, (srcH - h) / 2, srcW, (srcH - h) / 2 + h)
+    }
+}
 
 /**
  * Black overlay (0..1) over the wallpaper. Home uses the darken setting as is; other pages darken
@@ -344,4 +366,71 @@ fun homeSwipe(
         ay >= distance && ay > ax * 2 && dy > 0 && atTop -> HomeSwipe.NOTIFICATIONS
         else -> null
     }
+}
+
+// ---------- Focus ticks ----------
+
+val FOCUS_MINUTES = listOf(15, 25, 50)
+
+/** How many of [total] minutes are left with [msLeft] to go. A started minute still counts. */
+fun minutesLeft(msLeft: Long, total: Int): Int =
+    ((msLeft.coerceAtLeast(0L) + 59_999L) / 60_000L).toInt().coerceIn(0, total)
+
+// ---------- To-dos in the calendar ----------
+
+const val DAY_MS = 86_400_000L
+private const val DONE_MARK = "\u2713 "
+
+/** A to-do's entry as it is in the calendar now. */
+data class TodoEntry(val title: String, val day: Long, val allDay: Boolean)
+
+/** What to do after comparing: the updated [todo], and the [title] or [day] to write, if any. */
+data class TodoStep(val todo: Todo, val title: String?, val day: Long?)
+
+/** Done to-dos get a check mark in front, in both directions. */
+fun eventTitle(t: Todo) = (if (t.done) DONE_MARK else "") + t.text
+
+/**
+ * Compares a linked to-do with its calendar entry. A change in KN goes to the calendar; otherwise a
+ * change in the calendar comes to KN. Open to-dos from earlier days move along to [today].
+ */
+fun reconcile(t: Todo, entry: TodoEntry, today: Long): TodoStep {
+    val mine = eventTitle(t)
+    val text = entry.title.removePrefix(DONE_MARK.trim()).trim().take(MAX_TODO_LENGTH)
+    var todo = t
+    var title: String? = null
+    if (mine != t.synced) {
+        if (mine != entry.title) title = mine
+        todo = t.copy(synced = mine)
+    } else if (entry.title != t.synced && text.isNotEmpty()) {
+        todo = t.copy(text = text, done = entry.title.startsWith(DONE_MARK.trim()))
+        todo = todo.copy(synced = eventTitle(todo))
+    }
+    val move = if (!todo.done && entry.allDay && entry.day < today) today else null
+    return TodoStep(todo.copy(day = move ?: entry.day), title, move)
+}
+
+// ---------- Upcoming events ----------
+
+/** All-day events are stored in UTC and end at the start of the day after. */
+fun CalEvent.over(now: Long, today: Long): Boolean =
+    if (allDay) Math.floorDiv(end - 1, DAY_MS) < today && Math.floorDiv(begin, DAY_MS) < today else end <= now && begin <= now
+
+/** The day it is listed under; one that started earlier and still runs counts as today. */
+fun CalEvent.day(today: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long = maxOf(
+    today,
+    if (allDay) Math.floorDiv(begin, DAY_MS) else java.time.Instant.ofEpochMilli(begin).atZone(zone).toLocalDate().toEpochDay(),
+)
+
+/** What's still to come, soonest first. Within a day, events with a time go before all-day ones. */
+fun nextEvents(events: List<CalEvent>, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<CalEvent> {
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay()
+    return events.filter { !it.over(now, today) }.sortedWith(compareBy({ it.day(today, zone) }, { it.allDay }, { it.begin }))
+}
+
+fun dayName(day: Long, today: Long, locale: java.util.Locale = java.util.Locale.getDefault()): String = when (day) {
+    today -> "today"
+    today + 1 -> "tomorrow"
+    else -> java.time.LocalDate.ofEpochDay(day)
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", locale)).lowercase(locale)
 }

@@ -122,7 +122,7 @@ fun SetupScreen(vm: MonoViewModel, done: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().padding(horizontal = 24.dp).verticalScroll(rememberScrollState()),
     ) {
         Text("welcome to KN", color = White, fontSize = 34.sp, fontWeight = FontWeight.Light,
             modifier = Modifier.padding(top = 40.dp))
@@ -156,7 +156,7 @@ fun SetupScreen(vm: MonoViewModel, done: () -> Unit) {
                 Apps.start(ctx, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
             }
         }
-        Step("calendar", "shows today's events on home (read only)", calendar, required = false) {
+        Step("calendar", "shows your next events on home (read only)", calendar, required = false) {
             askOne.launch(Manifest.permission.READ_CALENDAR)
         }
         if (!notify || !calendar) {
@@ -186,7 +186,7 @@ fun SetupScreen(vm: MonoViewModel, done: () -> Unit) {
         Text(
             if (missing) "you can come back here any time: settings › first-time setup"
             else "all set. swipe left for apps, right for settings, down for notifications. hold an empty spot to change widgets.",
-            color = Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 40.dp),
+            color = Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp, bottom = 40.dp),
         )
     }
 }
@@ -210,7 +210,7 @@ private fun Step(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title + if (required) "" else "  · optional", color = if (ok) Dim else White, fontSize = 17.sp)
-            Text(why, color = Dim, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(why, color = Dim, fontSize = 14.sp, lineHeight = 19.sp)
         }
         Spacer(Modifier.padding(start = 12.dp))
         if (ok) Text("✓ $doneText", color = Dim, fontSize = 14.sp)

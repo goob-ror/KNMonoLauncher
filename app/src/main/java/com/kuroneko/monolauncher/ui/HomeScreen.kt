@@ -1,15 +1,20 @@
 package com.kuroneko.monolauncher.ui
 
-import android.Manifest
+import com.kuroneko.monolauncher.homeKeys
+import com.kuroneko.monolauncher.appKey
+import com.kuroneko.monolauncher.AppEntry
+import androidx.compose.runtime.CompositionLocalProvider
+import android.os.SystemClock
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +71,6 @@ import com.kuroneko.monolauncher.HomeSwipe
 import com.kuroneko.monolauncher.homeSwipe
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -79,7 +83,6 @@ import com.kuroneko.monolauncher.W_ALARM
 import com.kuroneko.monolauncher.W_CALENDAR
 import com.kuroneko.monolauncher.W_CLOCK
 import com.kuroneko.monolauncher.W_COUNTDOWN
-import com.kuroneko.monolauncher.W_FAVORITES
 import com.kuroneko.monolauncher.W_FOCUS
 import com.kuroneko.monolauncher.W_FOCUS_STATS
 import com.kuroneko.monolauncher.W_HABITS
@@ -98,7 +101,6 @@ import com.kuroneko.monolauncher.overGoalMs
 import com.kuroneko.monolauncher.duration
 import com.kuroneko.monolauncher.gb
 import com.kuroneko.monolauncher.ghz
-import com.kuroneko.monolauncher.mmss
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -114,7 +116,9 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
     //  clearly sideways it belongs to the swipe, so a widget under the finger doesn't also get tapped.
     //  Taps, holds and up/down scrolling are left alone.
     //  up (list already at the bottom) -> apps, down (already at the top) -> notifications.
+    //  hold an app or widget -> move it (or, let go without moving, its menu); an empty spot -> widgets.
     val scroll = rememberScrollState()
+    val sorting = rememberGridDrag(vm, scroll)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -126,8 +130,12 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
             HomeSwipe.NOTIFICATIONS -> Apps.expandNotifications(ctx)
         }
     }
+    CompositionLocalProvider(LocalGridDrag provides sorting) {
+    var menu by remember { mutableStateOf<String?>(null) }
+    val edit by rememberUpdatedState { key: String? -> if (key == null) go(Screen.Widgets) else menu = key }
+    menu?.let { ItemMenu(vm, it, openWidgets = { go(Screen.Widgets) }) { menu = null } }
     Box(
-        Modifier.fillMaxSize().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+        Modifier.fillMaxSize().dragArea(sorting).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(Unit) {
                 val distance = with(density) { 80.dp.toPx() }
                 val edge = with(density) { 32.dp.toPx() }
@@ -143,15 +151,31 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
                     var sideways = false   // this touch is a side swipe and is ours
                     var other = false      // this touch is a scroll, tap or hold: leave it alone
                     var multi = false
+                    var held = false       // held still long enough: moving an app or widget
+                    var heldKey: String? = null
+                    try {
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val undecided = !sideways && !other && !multi && !held
+                        val event = if (!undecided) awaitPointerEvent(PointerEventPass.Initial) else {
+                            val left = viewConfiguration.longPressTimeoutMillis - (SystemClock.uptimeMillis() - down.uptimeMillis)
+                            withTimeoutOrNull(left.coerceAtLeast(1)) { awaitPointerEvent(PointerEventPass.Initial) }
+                        }
+                        if (event == null) {
+                            if (sorting.hasOwnHold(down.position)) { other = true; continue }
+                            held = true
+                            heldKey = sorting.itemAt(down.position)?.also { sorting.lift(it, down.position) }
+                            continue
+                        }
                         if (event.changes.size > 1) multi = true
                         val c = event.changes.firstOrNull { it.id == down.id } ?: break
                         last = c.position
                         tracker.addPosition(c.uptimeMillis, c.position)
                         val dx = last.x - down.position.x
                         val dy = last.y - down.position.y
-                        if (!sideways && !other && !multi) {
+                        if (held) {
+                            c.consume() // so letting go doesn't also tap the widget
+                            sorting.follow(c.position)
+                        } else if (!sideways && !other && !multi) {
                             if (canSide && abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) sideways = true
                             else if (abs(dy) > slop || abs(dx) > slop) other = true
                         }
@@ -162,9 +186,14 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
                         }
                         if (!c.pressed) break
                     }
+                    } finally {
+                        sorting.drop()
+                    }
                     val dx = last.x - down.position.x
                     val dy = last.y - down.position.y
-                    if (sideways) {
+                    if (held) {
+                        if (abs(dx) < slop * 2 && abs(dy) < slop * 2) edit(heldKey)
+                    } else if (sideways) {
                         val target = if (multi) null else sideSwipe(dx, tracker.calculateVelocity().x, distance, fling)
                         scope.launch {
                             if (target == null) {
@@ -195,61 +224,68 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
             .graphicsLayer {
                 translationX = drag.value
                 alpha = 1f - 0.7f * (abs(drag.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            }
-            .padding(horizontal = 28.dp),
+            },
     ) {
         Column(
             Modifier.weight(1f)
                 // Double-tap an empty spot to lock the phone (needs Shizuku; see Settings).
-                // Hold an empty spot to edit the home widgets.
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { vm.lockScreen() }, onLongPress = { go(Screen.Widgets) })
+                    detectTapGestures(onDoubleTap = { vm.lockScreen() })
                 }
                 .verticalScroll(scroll)
-                .padding(top = 40.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(32.dp),
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            vm.layout.forEach { key ->
-                when (key) {
-                    W_CLOCK -> ClockWidget(vm.tick)
-                    W_STATUS -> ResourceWidget(vm.tick, openTasks)
-                    W_CALENDAR -> CalendarWidget(vm)
-                    W_FAVORITES -> if (vm.favoriteApps.isNotEmpty()) FavoritesWidget(vm)
-                    W_FOCUS -> FocusWidget(vm)
-                    W_FOCUS_STATS -> FocusStatsWidget(vm)
-                    W_TODO -> TodoWidget(vm)
-                    W_HABITS -> HabitsWidget(vm)
-                    W_NOTE -> NoteWidget(vm)
-                    W_COUNTDOWN -> CountdownWidget(vm)
-                    W_PROGRESS -> DayProgressWidget(vm)
-                    W_WORLD -> WorldClockWidget(vm)
-                    W_ALARM -> NextAlarmWidget(vm)
-                    W_USAGE -> UsageWidget(vm)
+            val apps = vm.favoriteApps.associateBy { appKey(it.packageName) }
+            HomeGrid(vm, sorting, homeKeys(vm.layout, apps.keys.toList()), names = vm.iconMode == "off") { key ->
+                val app = apps[key]
+                if (app != null) HomeApp(vm, app)
+                else when (key) {
+                    W_CLOCK -> ClockWidget(vm)
+                    W_FOCUS -> if (LocalSmall.current) MiniFocus(vm) { go(Screen.Focus) } else FocusWidget(vm) { go(Screen.Focus) }
+                    else -> MonoCard {
+                        when (key) {
+                            W_STATUS -> ResourceWidget(vm.tick, openTasks)
+                            W_CALENDAR -> Compact(vm, { CalendarWidget(vm) }) { MiniCalendar(vm, it) }
+                            W_FOCUS_STATS -> Compact(vm, { FocusStatsWidget(vm) }) { MiniFocusStats(vm, it) }
+                            W_TODO -> Compact(vm, { TodoWidget(vm) }) { MiniTodo(vm, it) }
+                            W_HABITS -> Compact(vm, { HabitsWidget(vm) }) { MiniHabits(vm, it) }
+                            W_NOTE -> NoteWidget(vm)
+                            W_COUNTDOWN -> CountdownWidget(vm)
+                            W_PROGRESS -> Compact(vm, { DayProgressWidget(vm) }) { MiniProgress(vm, it) }
+                            W_WORLD -> WorldClockWidget(vm)
+                            W_ALARM -> NextAlarmWidget(vm)
+                            W_USAGE -> Compact(vm, { UsageWidget(vm) }) { MiniUsage(vm, it) }
+                        }
+                    }
                 }
             }
-            if (vm.layout.isEmpty()) {
-                Text("no widgets · hold here to add some", color = Dim, fontSize = 15.sp)
-            }
+            Row(Modifier.padding(horizontal = 24.dp)) { Pill("+ widgets", selected = false) { go(Screen.Widgets) } }
         }
         vm.undo?.let { u ->
             LaunchedEffect(u) { delay(4000); vm.dismissUndo() }
             Row(
-                Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(24.dp))
+                    .background(White).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "deleted \u201c${u.todo.text}\u201d", color = Dim, fontSize = 14.sp,
+                    "deleted \u201c${u.todo.text}\u201d", color = Black, fontSize = 15.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                Text("undo", color = White, fontSize = 14.sp,
-                    modifier = Modifier.clickable { vm.undoDelete() }.padding(start = 16.dp))
+                Text("undo", color = Black, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { vm.undoDelete() }.padding(start = 16.dp, top = 13.dp, bottom = 13.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            BarItem("apps") { go(Screen.Drawer) }
-            BarItem("tasks") { openTasks() }
-            BarItem("settings") { go(Screen.Settings) }
+        // Where the side swipes go; also tappable.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            EdgeLink("settings", left = true) { go(Screen.Settings) }
+            Box(Modifier.heightIn(min = 48.dp).clickable { go(Screen.Tasks) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text("tasks", color = Dim, fontSize = 15.sp)
+            }
+            EdgeLink("apps", left = false) { go(Screen.Drawer) }
         }
+    }
     }
     }
 }
@@ -257,42 +293,54 @@ fun HomeScreen(vm: MonoViewModel, go: (Screen) -> Unit, goUp: (Screen) -> Unit =
 /** "apps ›" / "‹ settings": shows where a side swipe on home is going. */
 @Composable
 private fun SwipeHint(text: String, amount: Float, modifier: Modifier) {
-    Text(text, color = White, fontSize = 18.sp, modifier = modifier.graphicsLayer { alpha = amount })
+    Text(text, color = White, fontSize = 20.sp, fontWeight = HeadWeight, modifier = modifier.graphicsLayer { alpha = amount })
 }
 
 @Composable
-private fun BarItem(text: String, onClick: () -> Unit) {
-    Text(text, color = White, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
+private fun EdgeLink(text: String, left: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (left) GlyphIcon(Glyphs.Left, Dim, 16.dp, 2.6f)
+        Text(text, color = Dim, fontSize = 15.sp)
+        if (!left) GlyphIcon(Glyphs.Right, Dim, 16.dp, 2.6f)
+    }
 }
 
 // ---------- Clock ----------
 
 @Composable
-private fun ClockWidget(tick: Int) {
+private fun ClockWidget(vm: MonoViewModel) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(tick) {
+    LaunchedEffect(vm.tick) {
         while (true) {
             now = System.currentTimeMillis()
             delay(60_000 - now % 60_000 + 50) // wake right after the minute changes
         }
     }
-    val is24 = DateFormat.is24HourFormat(ctx)
-    val time = SimpleDateFormat(if (is24) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now))
-    val date = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now))
-
-    Column {
+    fun text(pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now))
+    // Sized in dp: the widest time has to fit, also with a large system font.
+    val density = LocalDensity.current
+    val small = LocalSmall.current
+    Column(if (small) Modifier.padding(top = 4.dp) else Modifier.padding(top = 18.dp, bottom = 10.dp)) {
         Text(
-            time, color = White, fontSize = 76.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-2).sp,
+            text(if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"), color = White,
+            fontWeight = FontWeight.ExtraLight, maxLines = 1, softWrap = false,
+            style = LocalTextStyle.current.copy(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            fontSize = with(density) { (if (small) 48.dp else 92.dp).toSp() },
+            letterSpacing = with(density) { (if (small) (-1.5).dp else (-3).dp).toSp() },
             modifier = Modifier.clickable { Apps.start(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
         )
         Text(
-            date.lowercase(Locale.getDefault()), color = Dim, fontSize = 17.sp,
+            text(if (small) "EEE d MMM" else "EEEE, d MMMM").lowercase(Locale.getDefault()), color = Dim,
+            fontSize = if (small) 15.sp else 17.sp, maxLines = 1,
             modifier = Modifier.clickable {
                 val uri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
                     .appendPath(System.currentTimeMillis().toString()).build()
                 Apps.start(ctx, Intent(Intent.ACTION_VIEW, uri))
-            },
+            }.padding(vertical = 4.dp),
         )
     }
 }
@@ -310,6 +358,11 @@ private fun ResourceWidget(tick: Int, onOpen: () -> Unit) {
         }
     }
     val res = r ?: return
+    if (LocalSmall.current) {
+        Mini(if (res.charging) "charging" else "battery", "${res.batteryPct}%",
+            "ram ${(res.mem.used * 100 / res.mem.total.coerceAtLeast(1)).toInt()}%", onClick = onOpen)
+        return
+    }
     Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Label("resources")
         val battery = buildString {
@@ -339,86 +392,53 @@ fun Meter(name: String, value: String, fraction: Float) {
             Spacer(Modifier.weight(1f))
             Text(value, color = Dim, fontSize = 15.sp)
         }
-        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(2.dp).background(Faint)) {
-            Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).height(2.dp).background(White))
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Faint, RoundedCornerShape(50))) {
+            Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).height(4.dp).background(White, RoundedCornerShape(50)))
         }
     }
 }
 
-// ---------- Pinned apps ----------
+// ---------- Apps on home ----------
 
+/** One app on the grid: icon and name, or only its name when icons are off. */
 @Composable
-private fun FavoritesWidget(vm: MonoViewModel) {
+private fun HomeApp(vm: MonoViewModel, app: AppEntry) {
     val ctx = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        vm.favoriteApps.forEach { app ->
-            Row(
-                Modifier.fillMaxWidth().clickable { vm.open(ctx, app) }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (vm.iconMode != "off") {
-                    AppIcon(app, vm.iconMode, 30.dp)
-                    Spacer(Modifier.width(16.dp))
-                }
-                Text(app.label, color = White, fontSize = 24.sp, fontWeight = FontWeight.Light)
-            }
-        }
+    if (vm.iconMode == "off") {
+        Text(app.label, color = White, fontSize = 20.sp, fontWeight = HeadWeight, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable { vm.open(ctx, app) }.padding(horizontal = 7.dp, vertical = 10.dp))
+        return
+    }
+    Column(Modifier.clickable { vm.open(ctx, app) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        AppIcon(app, vm.iconMode, 50.dp)
+        Text(app.label, color = White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))
     }
 }
 
 // ---------- Focus timer ----------
 
+/** Focus card: time, start / stop and one tick per minute. Tapping it while it runs opens the focus page. */
 @Composable
-private fun FocusWidget(vm: MonoViewModel) {
-    val ctx = LocalContext.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(vm.timerEnd, vm.tick) {
-        now = System.currentTimeMillis()
-        while (vm.timerEnd > now) {
-            delay(1000 - (vm.timerEnd - now) % 1000)
-            now = System.currentTimeMillis()
-        }
-    }
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.startTimer() // start either way; without permission there is just no notification
-    }
-    val running = vm.timerEnd > now
-    val done = vm.timerEnd in 1..now
-
-    Column {
-        Label("focus")
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun FocusWidget(vm: MonoViewModel, openFocus: () -> Unit) {
+    val f = rememberFocus(vm)
+    val start = rememberStartFocus(vm, openFocus)
+    MonoCard(Modifier.clickable(enabled = f.running, onClick = openFocus)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when {
-                    running -> mmss(vm.timerEnd - now)
-                    done -> "done"
-                    else -> mmss(vm.timerMinutes * 60_000L)
-                },
-                color = White, fontSize = 40.sp, fontWeight = FontWeight.Light,
-                modifier = Modifier.clickable(enabled = !running && !done) { vm.cycleMinutes() },
+                f.time, color = White, fontSize = 38.sp, fontWeight = HeadWeight, letterSpacing = (-1).sp,
+                modifier = Modifier.clickable(enabled = !f.running && !f.done) { vm.cycleMinutes() },
             )
+            Text(if (f.done) "take a break" else "focus", color = Dim, fontSize = 14.sp,
+                modifier = Modifier.padding(start = 10.dp))
             Spacer(Modifier.weight(1f))
             when {
-                running || done -> Pill(if (done) "ok" else "stop") { vm.stopTimer() }
-                else -> Pill("start") {
-                    if (Build.VERSION.SDK_INT >= 33 &&
-                        ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else vm.startTimer()
-                }
+                f.running -> Pill("stop") { vm.stopTimer() }
+                f.done -> Pill("ok") { vm.stopTimer() }
+                else -> Pill("start", onClick = start)
             }
         }
-        Text(
-            when {
-                running -> "ends at " + SimpleDateFormat(
-                    if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a", Locale.getDefault()
-                ).format(Date(vm.timerEnd)) +
-                    if (vm.distracting.isNotEmpty()) " · distracting apps will ask first" else ""
-                done -> "take a short break"
-                else -> "tap the time to switch 15 / 25 / 50 min"
-            },
-            color = Dim, fontSize = 13.sp,
-        )
+        TickRow(f.total, f.left, Modifier.padding(top = 8.dp))
     }
 }
 
@@ -433,34 +453,35 @@ private fun TodoWidget(vm: MonoViewModel) {
             Label("to do")
             Spacer(Modifier.weight(1f))
             if (vm.todos.any { it.done }) {
-                Text("clear done", color = Dim, fontSize = 12.sp, modifier = Modifier.clickable { vm.clearDone() })
+                Text("clear done", color = Dim, fontSize = 14.sp, modifier = Modifier.clickable { vm.clearDone() })
             }
         }
         vm.todos.forEach { t ->
             Row(
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth().ownHold()
                     .combinedClickable(onClick = { vm.toggleTodo(t.id) }, onLongClick = { vm.deleteTodo(t.id) })
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(14.dp)
-                        .border(1.dp, if (t.done) Dim else White, CircleShape)
-                        .background(if (t.done) Dim else Color.Transparent, CircleShape)
-                )
+                CheckTile(t.done)
                 Spacer(Modifier.width(14.dp))
                 Text(
                     t.text, fontSize = 17.sp,
                     color = if (t.done) Dim else White,
                     textDecoration = if (t.done) TextDecoration.LineThrough else null,
+                    modifier = Modifier.weight(1f),
                 )
+                if (vm.todoCalendar != 0L && t.day > vm.todayDay && !t.done) { // moved to a later day in the calendar
+                    val day = java.time.LocalDate.ofEpochDay(t.day).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
+                    Text(day.lowercase(Locale.getDefault()), color = Dim, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                }
             }
         }
         BasicTextField(
             value = input,
             onValueChange = { input = it.take(com.kuroneko.monolauncher.MAX_TODO_LENGTH) },
             singleLine = true,
-            textStyle = TextStyle(color = White, fontSize = 17.sp),
+            textStyle = LocalTextStyle.current.copy(color = White, fontSize = 17.sp),
             cursorBrush = SolidColor(White),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done
@@ -468,7 +489,7 @@ private fun TodoWidget(vm: MonoViewModel) {
             keyboardActions = KeyboardActions(onDone = {
                 if (input.isNotBlank()) { vm.addTodo(input); input = "" }
             }),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
             decorationBox = { inner ->
                 Box {
                     if (input.isEmpty()) Text("+ add a task", color = Dim, fontSize = 17.sp)
@@ -476,7 +497,7 @@ private fun TodoWidget(vm: MonoViewModel) {
                 }
             },
         )
-        if (vm.todos.isNotEmpty()) Text("tap to check · hold to delete", color = Faint, fontSize = 11.sp)
+        if (vm.todos.isNotEmpty()) Text("tap to check · hold to delete", color = Dim, fontSize = 13.sp)
     }
 }
 
@@ -495,7 +516,7 @@ private fun UsageWidget(vm: MonoViewModel) {
             )
         } else {
             val total = items.sumOf { it.foregroundMs }
-            Text(duration(total), color = White, fontSize = 32.sp, fontWeight = FontWeight.Light)
+            Text(duration(total), color = White, fontSize = 32.sp, fontWeight = HeadWeight)
             if (vm.goalMinutes > 0) {
                 val over = overGoalMs(total, vm.goalMinutes)
                 Meter(
@@ -509,4 +530,30 @@ private fun UsageWidget(vm: MonoViewModel) {
             top.forEach { u -> Meter(u.label, duration(u.foregroundMs), u.foregroundMs.toFloat() / max) }
         }
     }
+}
+
+@Composable
+private fun MiniUsage(vm: MonoViewModel, open: () -> Unit) {
+    val ctx = LocalContext.current
+    val total = vm.today?.sumOf { it.foregroundMs }
+    if (total == null) {
+        Mini("screen time", "tap to allow", big = false) { Apps.start(ctx, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+    } else {
+        Mini("screen time", duration(total), if (vm.goalMinutes > 0) "of ${goalLabel(vm.goalMinutes)}" else null, onClick = open)
+    }
+}
+
+/** The [full] widget, or at half size its [mini] version that opens the full one in a popup. */
+@Composable
+private fun Compact(vm: MonoViewModel, full: @Composable () -> Unit, mini: @Composable (() -> Unit) -> Unit) {
+    if (LocalSmall.current) Expandable(vm, full, mini) else full()
+}
+
+/** Round checkbox used by to-dos and habits. */
+@Composable
+fun CheckTile(done: Boolean) {
+    Box(
+        Modifier.size(20.dp).border(1.5.dp, White, CircleShape).background(if (done) White else Color.Transparent, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { if (done) GlyphIcon(Glyphs.Check, Black, 12.dp, 3.5f) }
 }

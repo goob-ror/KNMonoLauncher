@@ -1,5 +1,23 @@
 # Changelog: KN Mono Launcher
 
+## 1.4.0 (home grid + new settings)
+The layout and controls of KN Fruity Launcher, in black & white.
+### Added
+- **Free home grid**: hold any widget or app on home and drag it where you like. Others make room, empty gaps stay, and the page scrolls near the edges.
+- **Hold and let go** for a small menu: size, app info, remove, close empty gaps, all widgets.
+- **Half-size widgets**: every widget has a compact version, so two fit side by side: a label, one value and one detail. Tap to-do, habits, calendar, progress, screen time or focus stats to open the full version in a popup; check off the next to-do or start focus right on the card. "Make all widgets half size" on the widgets page does it in one go.
+- **Apps on home** each have their own place, up to 24 (was 7). With app icons on, they show as icons with names. A fresh install starts with phone, messages, camera and maps.
+- **Calendar shows what's next**: the calendar widget lists your next five events up to 90 days ahead, under the day they're on, instead of only today's. Events that are over drop off, one that's running says "now", and a repeating event shows once.
+- **To-dos in Google Calendar** (settings › to-dos in Google Calendar, off by default): each to-do becomes an all-day entry in a calendar on the phone, which Android syncs with Google. Check one off and the entry gets a ✓; open ones move along to the next day. Rename or move one in Google Calendar and KN follows. Deleting a to-do takes its entry out, and turning this off removes them all. KN only changes entries it made, and still has no internet access. It asks for calendar access the first time.
+- **Lock screen and recents match KN** (settings › look › phone wallpaper, off by default): recents shows the phone's own wallpaper behind the open apps, so KN can set that to black. The lock screen can be black or KN's own picture, darkened and black & white as on home. KN asks before replacing a wallpaper, since it can't keep a copy of yours.
+- **Focus page**: a ring with one tick per minute and a 15 / 25 / 50 choice. The card on home shows the same ticks.
+### Changed
+- **Widgets page**: drag rows to sort, pick wide or half, remove or add. It follows the order on home.
+- **Settings** are split into short pages: widgets, look, swipes, hidden apps, backup, more.
+- Widgets sit on rounded dark cards, small grey text is bigger and easier to read, and the app list has a rounded search bar.
+- Swipe back the way a page came in to close the app list or settings; Back returns to the page you came from.
+- Backups include the grid and sizes. Older backups and homes still work and keep their order.
+
 ## 1.3.0 (customization + Google Play prep)
 ### Added
 - **Customizable home**: settings › widgets (or hold an empty spot on home) to add, remove and reorder widgets. Each widget says what it uses (e.g. "calendar permission", "usage access"). The clock can be removed too.
