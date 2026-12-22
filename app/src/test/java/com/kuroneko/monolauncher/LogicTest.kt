@@ -431,4 +431,14 @@ class LogicTest {
         assertEquals(listOf(0, 0, 1440, 3200), coverCrop(1440, 3200, 720, 1600))
         assertEquals(listOf(0, 0, 0, 0), coverCrop(0, 0, 720, 1600))
     }
+
+    @Test
+    fun phoneWallpaperFollowsTheSetting() {
+        assertEquals(null, phoneWallKey("phone", "black", 50, false, 7))
+        assertEquals(phoneWallKey("black", "black", 0, false, 0), phoneWallKey("black", "black", 90, true, 9))
+        val base = phoneWallKey("image", "black", 50, false, 7)
+        listOf(phoneWallKey("image", "black", 75, false, 7), phoneWallKey("image", "black", 50, true, 7), phoneWallKey("image", "black", 50, false, 8))
+            .forEach { assertTrue(it != base) }
+        assertTrue(base != phoneWallKey("black", "black", 50, false, 7))
+    }
 }

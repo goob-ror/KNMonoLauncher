@@ -18,7 +18,7 @@ Extra widgets you can add: countdown, day progress, world clock, next alarm, foc
 
 **Look**: settings > look for font, text size, app icons (off / mono / color) and wallpaper (black / phone wallpaper / your own picture, with darken and black & white options).
 
-**Lock screen and recents**: settings > look > phone wallpaper. The phone draws those screens itself over its own wallpaper, so KN can set that wallpaper to black, and the lock screen to black or your KN picture. Off by default; KN asks before replacing your wallpaper.
+**Lock screen and recents**: they follow KN's wallpaper on their own (black, or your picture), by setting the phone's wallpaper. Pick "phone" as wallpaper to keep your phone's own.
 
 Focus mode: hold an app in the drawer > **mark distracting**. During a focus session it asks before opening.
 

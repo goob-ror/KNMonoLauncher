@@ -276,8 +276,16 @@ val ICON_MODES = listOf("off", "mono", "color")
 val WALLPAPER_MODES = listOf("black", "phone", "image")
 val DIM_LEVELS = listOf(0, 25, 50, 75, 90)
 
-/** What the lock screen wallpaper shows: plain black, or KN's own picture as on home. */
-val LOCK_LOOKS = listOf("black", "picture")
+
+/**
+ * What the phone's wallpapers should look like for KN's wallpaper setting, as a short key: when it
+ * changes, KN paints them again. null for "phone", where KN leaves the phone's wallpaper alone.
+ */
+fun phoneWallKey(mode: String, look: String, dim: Int, gray: Boolean, pictureStamp: Long): String? = when (mode) {
+    "phone" -> null
+    "image" -> "image|$look|$dim|$gray|$pictureStamp"
+    else -> "plain|$look"
+}
 
 /**
  * The part of a [srcW] x [srcH] picture that fills a [dstW] x [dstH] screen without stretching:

@@ -16,6 +16,8 @@ object Wallpaper {
     private const val FILE = "wallpaper.jpg"
 
     fun hasImage(ctx: Context) = File(ctx.filesDir, FILE).exists()
+    /** Changes whenever a new picture is saved. */
+    fun stamp(ctx: Context) = File(ctx.filesDir, FILE).lastModified()
 
     /** Decodes [uri] at about screen size (so a 50 MP photo doesn't use 200 MB) and saves it. */
     suspend fun save(ctx: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {

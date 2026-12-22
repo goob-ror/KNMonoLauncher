@@ -22,8 +22,8 @@ android {
         applicationId = "com.kuroneko.monolauncher"
         minSdk = 29          // Android 10, what the Galaxy A12 shipped with
         targetSdk = 36          // Android 16: what Google Play requires for new apps and updates
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.4.1"
     }
 
     signingConfigs {

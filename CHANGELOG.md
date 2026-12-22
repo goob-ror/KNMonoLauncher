@@ -1,5 +1,9 @@
 # Changelog: KN Mono Launcher
 
+## 1.4.1 (lock screen follows by itself)
+### Changed
+- **Lock screen and recents follow your wallpaper**, with nothing to set up: the phone wallpaper switches are gone. KN's wallpaper choice in settings › look decides: black makes the lock screen and recents black, image puts your picture there too (darkened and black & white as on home), and phone leaves your phone's own wallpaper alone.
+
 ## 1.4.0 (home grid + new settings)
 The layout and controls of KN Fruity Launcher, in black & white.
 ### Added

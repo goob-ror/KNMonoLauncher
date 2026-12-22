@@ -14,9 +14,9 @@ import android.util.Log
 import android.view.WindowManager
 
 /**
- * The phone's own wallpaper in KN's look. The lock screen and the recents screen belong to the
- * phone, so this is the only way KN can color them: the home one black (recents shows it behind
- * the open apps), the lock one black or KN's own picture, darkened and grey as on home.
+ * The phone's own wallpapers, following KN's wallpaper setting. The lock screen and the recents
+ * screen belong to the phone, so this is the only way KN can color them: black, or KN's picture,
+ * darkened and grey as on home.
  */
 object PhoneWallpaper {
     private const val TAG = "PhoneWallpaper"
@@ -47,20 +47,17 @@ object PhoneWallpaper {
         return out
     }
 
-    /**
-     * Sets or clears the phone's wallpapers. [lock] / [home] say which ones are KN's; one that was
-     * KN's before ([wasLock] / [wasHome]) and isn't any more goes back to the phone's standard one.
-     * [picture] is null for a black lock screen. Slow, so call it off the main thread.
-     */
-    fun apply(ctx: Context, lock: Boolean, home: Boolean, picture: Bitmap?, dim: Int, gray: Boolean, wasLock: Boolean, wasHome: Boolean): Boolean {
+    /** Paints home and lock screen: black, or [picture] darkened and grey as on home. Slow: call it off the main thread. */
+    fun apply(ctx: Context, picture: Bitmap?, dim: Int, gray: Boolean): Boolean {
         val wm = WallpaperManager.getInstance(ctx)
         if (!wm.isWallpaperSupported || !wm.isSetWallpaperAllowed) return false
         val (w, h) = screenSize(ctx)
         return try {
-            if (home) render(w, h, null, 0, false).let { wm.setBitmap(it, null, true, WallpaperManager.FLAG_SYSTEM); it.recycle() }
-            else if (wasHome) wm.clear(WallpaperManager.FLAG_SYSTEM)
-            if (lock) render(w, h, picture, dim, gray).let { wm.setBitmap(it, null, true, WallpaperManager.FLAG_LOCK); it.recycle() }
-            else if (wasLock) wm.clear(WallpaperManager.FLAG_LOCK)
+            render(w, h, picture, dim, gray).let {
+                wm.setBitmap(it, null, true, WallpaperManager.FLAG_SYSTEM)
+                wm.setBitmap(it, null, true, WallpaperManager.FLAG_LOCK)
+                it.recycle()
+            }
             true
         } catch (e: Exception) {
             Log.w(TAG, "couldn't set the wallpaper", e)

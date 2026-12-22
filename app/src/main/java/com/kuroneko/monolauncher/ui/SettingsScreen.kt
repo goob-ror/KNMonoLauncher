@@ -3,7 +3,6 @@ package com.kuroneko.monolauncher.ui
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
-import com.kuroneko.monolauncher.LOCK_LOOKS
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -196,64 +195,13 @@ fun LookScreen(vm: MonoViewModel, back: () -> Unit) {
             }
             Text(
                 when (vm.wallpaper) {
-                    "phone" -> "shows your phone's wallpaper behind KN, darkened as set above. pages other than home are a bit darker so text stays easy to read."
-                    "image" -> "your picture is copied into KN's own storage, scaled to the screen. it isn't in backups."
-                    else -> "pure black: easiest on the eyes and the battery on an AMOLED screen."
+                    "phone" -> "shows your phone's wallpaper behind KN, darkened as set above. pages other than home are a bit darker so text stays easy to read. KN leaves your lock screen alone."
+                    "image" -> "your picture is copied into KN's own storage, scaled to the screen. it isn't in backups. your lock screen and recents show it too."
+                    else -> "pure black: easiest on the eyes and the battery on an AMOLED screen. your lock screen and recents go black too."
                 },
                 color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp),
             )
         }
-        PhoneWallSection(vm)
-    }
-}
-
-/** The phone's own lock screen and home wallpapers in KN's look. */
-@Composable
-private fun PhoneWallSection(vm: MonoViewModel) {
-    val ctx = LocalContext.current
-    // Replacing the phone's wallpaper can't be undone (KN can't read the old one), so ask once each.
-    var asking by remember { mutableStateOf<String?>(null) }
-    asking?.let { which ->
-        AlertDialog(
-            onDismissRequest = { asking = null },
-            containerColor = Panel,
-            title = { Text("use KN's look on the $which?", color = White) },
-            text = {
-                Text("this replaces your phone's $which wallpaper. KN can't keep a copy of the one you have now, so to get it back later, set it again from your gallery.",
-                    color = Dim, fontSize = 15.sp, lineHeight = 20.sp)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (which == "lock screen") vm.updatePhoneWall(lock = true) else vm.updatePhoneWall(home = true)
-                    asking = null
-                }) { Text("replace", color = White, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { asking = null }) { Text("cancel", color = White) } },
-        )
-    }
-    Section("phone wallpaper") {
-        Text(
-            "the lock screen and the recents screen belong to your phone, so KN colors them through the phone's own wallpaper.",
-            color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(bottom = 4.dp),
-        )
-        SwitchRow("lock screen", vm.lockWall) { if (vm.lockWall) vm.updatePhoneWall(lock = false) else asking = "lock screen" }
-        if (vm.lockWall) {
-            val hasPicture = Wallpaper.hasImage(ctx)
-            Segments(LOCK_LOOKS, vm.lockLook, { vm.updatePhoneWall(look = it) })
-            Text(
-                when {
-                    vm.lockLook == "picture" -> "your picture from wallpaper above, darkened and black & white as set there."
-                    hasPicture -> "pure black. picture uses the one you chose for wallpaper above."
-                    else -> "pure black. to use a picture, choose one under wallpaper > image first."
-                },
-                color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        SwitchRow("home screen, for recents", vm.homeWall) { if (vm.homeWall) vm.updatePhoneWall(home = false) else asking = "home screen" }
-        Text(
-            "pure black, which recents shows behind your open apps. turning either one off sets the phone's standard wallpaper.",
-            color = Dim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
